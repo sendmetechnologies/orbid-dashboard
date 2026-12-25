@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Orbid Admin — Design System Preview</title>
+  <link rel="stylesheet" href="../../src/styles.css" />
+  <style>
+    body { padding: 32px; }
+    .ds-wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+    .ds-section { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 20px; }
+    .ds-section > h2 { font-family: var(--font-display); font-size: 18px; margin-bottom: 14px; }
+    .ds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+    .ds-swatch { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-md); overflow: hidden; }
+    .ds-chip { height: 46px; }
+    .ds-meta { padding: 9px 10px; display: flex; flex-direction: column; gap: 2px; }
+    .ds-meta strong { font-size: 12px; }
+    .ds-meta code { font-family: var(--font-mono); font-size: 10.5px; color: var(--muted); }
+    .ds-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ds-type { display: flex; flex-direction: column; gap: 12px; }
+    .ds-type .t1 { font-family: var(--font-display); font-size: 28px; font-weight: 800; letter-spacing: -0.025em; }
+    .ds-type .t2 { font-family: var(--font-display); font-size: 16px; font-weight: 700; }
+    .ds-type .t3 { font-size: 13px; }
+    .ds-type .t4 { font-size: 11px; color: var(--muted); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="ds-wrap">
+    <header>
+      <h1 class="page-title">Orbid Admin design system</h1>
+      <p class="page-sub">Preview linked to the real stylesheet <code class="mono">src/styles.css</code>. Swatches, type and controls consume the same CSS custom properties as the application.</p>
+    </header>
+
+    <section class="ds-section">
+      <h2>Color tokens</h2>
+      <div class="ds-grid">
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--bg)"></div><div class="ds-meta"><strong>--bg</strong><code>#050B18</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--bg-sidebar)"></div><div class="ds-meta"><strong>--bg-sidebar</strong><code>#030713</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--surface)"></div><div class="ds-meta"><strong>--surface</strong><code>#0F1726</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--surface-2)"></div><div class="ds-meta"><strong>--surface-2</strong><code>#192231</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--border-strong)"></div><div class="ds-meta"><strong>--border-strong</strong><code>#4B5669 · 80%</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--text)"></div><div class="ds-meta"><strong>--text</strong><code>#EEF2F7</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--text-2)"></div><div class="ds-meta"><strong>--text-2</strong><code>#C6CFDA</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--muted)"></div><div class="ds-meta"><strong>--muted</strong><code>#B5BECC</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--accent)"></div><div class="ds-meta"><strong>--accent</strong><code>#F5A939</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--accent-hover)"></div><div class="ds-meta"><strong>--accent-hover</strong><code>#FFC05A</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--success)"></div><div class="ds-meta"><strong>--success</strong><code>#6AD895</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--warning)"></div><div class="ds-meta"><strong>--warning</strong><code>#F3BD5C</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--danger)"></div><div class="ds-meta"><strong>--danger</strong><code>#FF948C</code></div></div>
+        <div class="ds-swatch"><div class="ds-chip" style="background: var(--info)"></div><div class="ds-meta"><strong>--info</strong><code>#7FBEF3</code></div></div>
+      </div>
+    </section>
+
+    <section class="ds-section">
+      <h2>Typography</h2>
+      <div class="ds-type">
+        <span class="t1">Platform overview</span>
+        <span class="t2">Daily, weekly and monthly transactions</span>
+        <span class="t3">Body copy in DM Sans for dense operational tables and forms. <span class="muted">Muted metadata uses token --muted.</span></span>
+        <span class="t4">Field label / metadata</span>
+        <span class="mono">ORD-7781 · PAY-8102 · WD-901</span>
+      </div>
+    </section>
+
+    <section class="ds-section">
+      <h2>Controls and states</h2>
+      <div class="ds-row" style="margin-bottom: 14px">
+        <button class="btn btn-primary">Primary action</button>
+        <button class="btn btn-secondary">Secondary action</button>
+        <button class="btn btn-ghost">Ghost action</button>
+        <button class="btn btn-danger">Danger action</button>
+        <button class="btn btn-secondary" disabled>Disabled</button>
+      </div>
+      <div class="ds-row" style="margin-bottom: 14px">
+        <span class="badge badge-success" ><i class="badge-dot"></i>live</span>
+        <span class="badge badge-warning"><i class="badge-dot"></i>pending</span>
+        <span class="badge badge-danger"><i class="badge-dot"></i>failed</span>
+        <span class="badge badge-info"><i class="badge-dot"></i>processing</span>
+        <span class="badge badge-neutral">neutral</span>
+        <span class="badge badge-accent">accent</span>
+      </div>
+      <div class="ds-row">
+        <div class="searchbar" style="max-width: 280px"><input placeholder="Search reference or customer" aria-label="Search preview" /></div>
+        <select class="input select" style="width: auto" aria-label="Preview select"><option>All statuses</option></select>
+        <button class="icon-btn" aria-label="Preview icon button"><span aria-hidden="true">★</span></button>
+      </div>
+    </section>
+
+    <section class="ds-section">
+      <h2>Spacing scale</h2>
+      <div class="ds-row">
+        <span class="badge badge-neutral">--s-1 · 4px</span>
+        <span class="badge badge-neutral">--s-2 · 8px</span>
+        <span class="badge badge-neutral">--s-3 · 12px</span>
+        <span class="badge badge-neutral">--s-4 · 16px</span>
+        <span class="badge badge-neutral">--s-5 · 20px</span>
+        <span class="badge badge-neutral">--s-6 · 24px</span>
+        <span class="badge badge-neutral">--s-7 · 32px</span>
+        <span class="badge badge-neutral">--s-8 · 40px</span>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

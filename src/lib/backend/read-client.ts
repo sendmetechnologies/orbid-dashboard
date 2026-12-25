@@ -1,0 +1,854 @@
+import { supabase } from '../supabase';
+import type {
+  AdminAccount,
+  BackendSnapshot,
+  BannerRecord,
+  CategoryPerformanceRecord,
+  CategoryRecord,
+  CommissionCatalogueRecord,
+  CustomerRecord,
+  CustomerSummaryRecord,
+  DeliveryRecord,
+  DeliverySummaryRecord,
+  DisputeRecord,
+  FinanceSettingsRecord,
+  FinancialSummaryRecord,
+  OrderRecord,
+  OrderStatus,
+  PaymentRecord,
+  ProductRecord,
+  ProductStatus,
+  ReconciliationFlagRecord,
+  ReportExportLogRecord,
+  ReturnRecord,
+  ReturnRefundSummaryRecord,
+  RoleKey,
+  SalesTrendPoint,
+  SearchDiscoverySummaryRecord,
+  SellerPerformanceRecord,
+  SettlementRecord,
+  SupportTicket,
+  VendorRecord,
+  WithdrawalRecord,
+} from '../types';
+
+// M3 read adapter — wired verticals:
+// - Direct SELECT (RLS 200): orbid_products, orbid_categories, orbid_payments,
+//   orbid_withdrawals, orbid_deliveries, orbid_promo_slides, orbid_kyc_documents,
+//   orbid_capability_applications.
+// - Summary & Settings SECURITY DEFINER RPCs (Round 2):
+//   get_platform_financial_summary(p_from, p_to), get_customer_summary(p_from, p_to),
+//   get_sales_trend(p_from, p_to, p_granularity), get_seller_performance_admin(p_from, p_to),
+//   get_category_performance(p_from, p_to), get_delivery_summary(p_from, p_to),
+//   get_payment_reconciliation(p_from, p_to), get_return_refund_summary(p_from, p_to),
+//   get_search_discovery_summary(p_from, p_to), get_orbid_report_export_log(p_limit),
+//   get_orbid_finance_settings(), get_orbid_commission_catalogue(),
+//   admin_list_role_assignments().
+//
+// Blocked M3 domains (customers/profiles, support requests, admin-wide
+// orders/returns/disputes) remain on honest empty/BE-id states.
+
+const str = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
+const num = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+const strArr = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String(x)) : []);
+
+function normalizeProductStatus(raw: string): ProductStatus {
+  const s = (raw || '').toLowerCase().trim();
+  if (s === 'active') return 'live';
+  if (s.includes('pend')) return 'pending';
+  if (s.includes('reject')) return 'rejected';
+  if (s.includes('remov') || s.includes('suspend')) return 'removed';
+  if (s.includes('draft')) return 'draft';
+  if (['live', 'pending', 'rejected', 'removed', 'draft'].includes(s)) return s as ProductStatus;
+  return 'draft';
+}
+
+type OrbidRow = Record<string, unknown>;
+
+export function mapProduct(r: OrbidRow): ProductRecord {
+  return {
+    id: str(r.id),
+    title: str(r.title),
+    description: str(r.description),
+    // Direct table read does not join vendor name; seller_id is the authoritative link.
+    vendor: '—',
+    vendorId: str(r.seller_id),
+    category: str(r.category),
+    subcategory: str(r.sub_category ?? r.subcategory),
+    price: num(r.base_price ?? r.price),
+    stock: num(r.stock),
+    status: normalizeProductStatus(str(r.status)),
+    featured: false,
+    images: strArr(r.images),
+    flagReason: r.flag_reason ? str(r.flag_reason) : undefined,
+    updatedAt: str(r.updated_at),
+  };
+}
+
+export function mapCategory(r: OrbidRow): CategoryRecord {
+  return {
+    id: str(r.id),
+    name: str(r.name),
+    parentId: r.parent_id ? str(r.parent_id) : null,
+    active: r.is_active !== false,
+  };
+}
+
+export interface CatalogSnapshot {
+  products: ProductRecord[];
+  categories: CategoryRecord[];
+}
+
+// Returns null when the client is unconfigured (local preview) or the read is
+// unavailable; callers keep the existing empty snapshot rather than faking data.
+export async function readCatalog(): Promise<CatalogSnapshot | null> {
+  if (!supabase) return null;
+  const [productsRes, categoriesRes] = await Promise.all([
+    supabase.from('orbid_products').select('*'),
+    supabase.from('orbid_categories').select('*'),
+  ]);
+  if (productsRes.error || categoriesRes.error) {
+    // Restricted/missing sources stay honest; M3 per-domain RPC adapters handle these.
+    console.warn('M3 catalog read unavailable', productsRes.error?.message, categoriesRes.error?.message);
+    return null;
+  }
+  return {
+    products: (productsRes.data ?? []).map((row) => mapProduct(row as OrbidRow)),
+    categories: (categoriesRes.data ?? []).map((row) => mapCategory(row as OrbidRow)),
+  };
+}
+
+// ---- M3 admin list verticals (cloud probe 2026-12-25: RLS admin SELECT 200) ----
+// Direct orbid_profiles joins are 403 for the user role, so vendor/customer names
+// fall back to '—'/user id until definer admin/RPC profile joins are wired.
+
+function normPayStatus(raw: string): PaymentRecord['status'] {
+  const s = (raw || '').toLowerCase();
+  if (s.includes('succ') || s.includes('complet') || s.includes('paid')) return 'successful';
+  if (s.includes('fail') || s.includes('cancel') || s.includes('reject')) return 'failed';
+  return 'pending';
+}
+
+function normWithdrawalStatus(raw: string): WithdrawalRecord['status'] {
+  const s = (raw || '').toLowerCase();
+  if (s.includes('paid')) return 'paid';
+  if (s.includes('approv')) return 'approved';
+  if (s.includes('reject') || s.includes('cancel')) return 'rejected';
+  if (s.includes('forward')) return 'forwarded';
+  return 'submitted';
+}
+
+function normDeliveryStatus(raw: string): DeliveryRecord['status'] {
+  const s = (raw || '').toLowerCase();
+  if (s.includes('deliver') && !s.includes('fail')) return 'delivered';
+  if (s.includes('fail') || s.includes('return')) return 'failed';
+  if (s.includes('transit') || s.includes('dispatch') || s.includes('ship') || s.includes('out_for')) return 'in_transit';
+  return 'assigned';
+}
+
+export function mapPayment(r: OrbidRow): PaymentRecord {
+  return {
+    id: str(r.id),
+    reference: str(r.reference),
+    customer: '—',
+    purpose: str(r.purpose),
+    amount: num(r.amount),
+    status: normPayStatus(str(r.status)),
+    provider: str(r.provider) || 'Novac',
+    date: str(r.created_at ?? r.completed_at),
+  };
+}
+
+export function mapWithdrawal(r: OrbidRow): WithdrawalRecord {
+  const bankId = str(r.bank_account_id);
+  return {
+    id: str(r.id),
+    reference: str(r.reference),
+    vendor: '—',
+    vendorId: str(r.user_id),
+    isChinese: false,
+    amount: num(r.amount),
+    bank: bankId ? `Bank • ${bankId.slice(0, 8)}` : '—',
+    status: normWithdrawalStatus(str(r.status)),
+    requestedAt: str(r.created_at),
+    forwardedAt: r.forwarded_at ? str(r.forwarded_at) : undefined,
+    decidedBy: r.decided_by ? str(r.decided_by) : undefined,
+    note: r.notes ? str(r.notes) : undefined,
+  };
+}
+
+export function mapDelivery(r: OrbidRow): DeliveryRecord {
+  const tracking = str(r.tracking_reference);
+  const provider = str(r.provider) || str(r.delivery_method);
+  return {
+    id: str(r.id),
+    reference: tracking || str(r.id).slice(0, 8),
+    orderRef: str(r.order_id),
+    customer: '—',
+    vendor: '—',
+    courier: provider || '—',
+    courierPhone: '—',
+    plate: '—',
+    status: normDeliveryStatus(str(r.status)),
+    fee: num(r.delivery_fee ?? r.fee),
+    eta: str(r.estimated_at ?? r.eta) || '—',
+    issue: r.issue_reason ? str(r.issue_reason) : undefined,
+  };
+}
+
+export function mapBanner(r: OrbidRow): BannerRecord {
+  const destination = str(r.destination_path);
+  return {
+    id: str(r.id),
+    title: str(r.title),
+    subtitle: r.subtitle ? str(r.subtitle) : destination,
+    slot: destination || 'Homepage',
+    active: r.is_active !== false,
+    dates: str(r.starts_at ?? r.created_at),
+  };
+}
+
+type AdminListKey = 'payments' | 'withdrawals' | 'deliveries' | 'banners';
+
+// ---- Vendor/KYC verification queue (BE-040/047/049/052) ----
+// orbid_profiles identity joins are 403 for the user role, so queue rows are
+// keyed by user_id with name/email as '—'; definer profile/RPC enrichment is M3-later.
+
+type DocStatus = VendorRecord['docs'][number]['status'];
+
+function normDocStatus(raw: string): DocStatus {
+  const s = (raw || '').toLowerCase();
+  if (s.includes('approv') || s.includes('verif')) return 'approved';
+  if (s.includes('reject') || s.includes('declin')) return 'rejected';
+  if (s.includes('missing')) return 'missing';
+  return 'pending';
+}
+
+function normVendorQueueStatus(appStatus: string, docStatuses: DocStatus[]): VendorRecord['status'] {
+  const a = (appStatus || '').toLowerCase();
+  if (a.includes('approv') || a.includes('active')) return 'active';
+  if (a.includes('reject') || a.includes('declin')) return 'rejected';
+  if (a.includes('suspend')) return 'suspended';
+  if (docStatuses.includes('rejected')) return 'rejected';
+  return 'pending';
+}
+
+function normKycStatus(appStatus: string, docs: DocStatus[]): VendorRecord['kycStatus'] {
+  const a = (appStatus || '').toLowerCase();
+  if (a.includes('approv') || a.includes('active')) return 'verified';
+  if (a.includes('reject') || a.includes('declin') || docs.includes('rejected')) return 'rejected';
+  return 'pending';
+}
+
+interface QueueRow extends OrbidRow {}
+
+function buildVendorQueue(kyc: QueueRow[], apps: QueueRow[]): VendorRecord[] {
+  const byUser = new Map<string, { docs: QueueRow[]; apps: QueueRow[] }>();
+  const ensure = (uid: string) => {
+    let g = byUser.get(uid);
+    if (!g) { g = { docs: [], apps: [] }; byUser.set(uid, g); }
+    return g;
+  };
+  for (const d of kyc) ensure(str(d.user_id)).docs.push(d);
+  for (const a of apps) ensure(str(a.user_id)).apps.push(a);
+
+  const out: VendorRecord[] = [];
+  for (const [uid, g] of byUser) {
+    const latestApp = [...g.apps].sort((x, y) => str(y.submitted_at ?? y.created_at).localeCompare(str(x.submitted_at ?? x.created_at)))[0];
+    const appStatus = latestApp ? str(latestApp.status) : 'pending';
+    const docStatuses = g.docs.map((d) => normDocStatus(str(d.status)));
+    const created = str(latestApp?.submitted_at ?? latestApp?.created_at ?? g.docs[0]?.created_at);
+    out.push({
+      id: uid,
+      name: '—',
+      owner: '—',
+      email: '—',
+      phone: '—',
+      category: latestApp ? str(latestApp.capability) : '—',
+      state: '—',
+      status: normVendorQueueStatus(appStatus, docStatuses),
+      kycStatus: normKycStatus(appStatus, docStatuses),
+      docs: g.docs.map((d) => ({ name: str(d.doc_type), status: normDocStatus(str(d.status)) })),
+      commissionPct: 0,
+      sales: 0,
+      orders: 0,
+      rating: 0,
+      isChinese: false,
+      registeredAt: created,
+    });
+  }
+  return out;
+}
+
+async function loadVendorQueue(client: NonNullable<typeof supabase>, out: Partial<BackendSnapshot>) {
+  try {
+    const [kycRes, appRes] = await Promise.all([
+      client.from('orbid_kyc_documents').select('*'),
+      client.from('orbid_capability_applications').select('*'),
+    ]);
+    if (kycRes.error) { console.warn('M3 vendor queue unavailable: kyc', kycRes.error.message); return; }
+    if (appRes.error) { console.warn('M3 vendor queue unavailable: applications', appRes.error.message); return; }
+    const vendors = buildVendorQueue((kycRes.data ?? []) as QueueRow[], (appRes.data ?? []) as QueueRow[]);
+    (out as Record<string, unknown>).vendors = vendors;
+  } catch (e) {
+    console.warn('M3 vendor queue error', e);
+  }
+}
+
+export async function readAdminLists(): Promise<Partial<BackendSnapshot> | null> {
+  if (!supabase) return null;
+  const client = supabase;
+  const out: Partial<BackendSnapshot> = {};
+
+  const load = async <T>(table: string, key: AdminListKey, map: (r: OrbidRow) => T) => {
+    try {
+      const { data, error } = await client.from(table).select('*');
+      if (error) {
+        console.warn('M3 list unavailable', table, error.message);
+        return;
+      }
+      const rows = (data ?? []) as OrbidRow[];
+      (out as Record<string, unknown>)[key] = rows.map(map);
+    } catch (e) {
+      console.warn('M3 list error', table, e);
+    }
+  };
+
+  await Promise.all([
+    load('orbid_payments', 'payments', mapPayment),
+    load('orbid_withdrawals', 'withdrawals', mapWithdrawal),
+    load('orbid_deliveries', 'deliveries', mapDelivery),
+    load('orbid_promo_slides', 'banners', mapBanner),
+  ]);
+
+  await loadVendorQueue(client, out);
+
+  return out;
+}
+
+// ---- M3 Round 2: Summary, Reports, Finance Settings & Admin Accounts ----
+
+export type ReportPeriod = 'week' | 'month' | 'quarter';
+
+export function periodWindow(period: ReportPeriod): { from: string; to: string; granularity: 'day' | 'week' } {
+  const to = new Date();
+  const days = period === 'week' ? 7 : period === 'quarter' ? 90 : 30;
+  const from = new Date(to.getTime() - days * 86_400_000);
+  return {
+    from: from.toISOString(),
+    to: to.toISOString(),
+    granularity: period === 'quarter' ? 'week' : 'day',
+  };
+}
+
+async function safeRpc<T>(name: string, args?: Record<string, unknown>): Promise<T | null> {
+  if (!supabase) return null;
+  try {
+    const { data, error } = args ? await supabase.rpc(name, args) : await supabase.rpc(name);
+    if (error) {
+      console.warn(`M3 RPC ${name} unavailable:`, error.message);
+      return null;
+    }
+    return (data as T) ?? null;
+  } catch (e) {
+    console.warn(`M3 RPC ${name} error:`, e);
+    return null;
+  }
+}
+
+export function mapFinancialSummary(raw: OrbidRow | null): FinancialSummaryRecord | null {
+  if (!raw || raw.success === false) return null;
+  const countsRaw = (raw.order_status_counts && typeof raw.order_status_counts === 'object')
+    ? (raw.order_status_counts as Record<string, unknown>)
+    : {};
+  const orderStatusCounts: Record<string, number> = {};
+  for (const [k, v] of Object.entries(countsRaw)) {
+    orderStatusCounts[k] = num(v);
+  }
+  return {
+    gmv: num(raw.gmv),
+    orderCount: num(raw.order_count),
+    unitsSold: num(raw.units_sold),
+    refundedValue: num(raw.refunded_value),
+    refundCount: num(raw.refund_count),
+    netSales: num(raw.net_sales),
+    commissionEarned: num(raw.commission_earned),
+    settlementCount: num(raw.settlement_count),
+    sellerEarningsSettled: num(raw.seller_earnings_settled),
+    payoutsCompleted: num(raw.payouts_completed),
+    payoutCount: num(raw.payout_count),
+    pendingSettlements: num(raw.pending_settlements),
+    pendingSettlementsValue: num(raw.pending_settlements_value),
+    pendingCommissionEstimate: num(raw.pending_commission_estimate),
+    escrowBalance: num(raw.escrow_balance),
+    walletCredits: num(raw.wallet_credits),
+    walletDebits: num(raw.wallet_debits),
+    checkoutPaidCount: num(raw.checkout_paid_count),
+    checkoutFailedCount: num(raw.checkout_failed_count),
+    checkoutExpiredCount: num(raw.checkout_expired_count),
+    orderStatusCounts,
+  };
+}
+
+export function mapCustomerSummary(raw: OrbidRow | null): CustomerSummaryRecord | null {
+  if (!raw || raw.success === false) return null;
+  return {
+    totalRegisteredBuyers: num(raw.total_registered_buyers),
+    verifiedBuyers: num(raw.verified_buyers),
+    buyingBuyers: num(raw.buying_buyers),
+    newBuyers: num(raw.new_buyers),
+    returningBuyers: num(raw.returning_buyers),
+    repeatRatePct: num(raw.repeat_rate_pct),
+    avgOrdersPerBuyer: num(raw.avg_orders_per_buyer),
+    avgOrderValue: num(raw.avg_order_value),
+    activeAuctionWatchers: num(raw.active_auction_watchers),
+  };
+}
+
+export function mapSalesTrend(rows: OrbidRow[] | null): SalesTrendPoint[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({
+    bucket: str(r.bucket),
+    orderCount: num(r.order_count),
+    gmv: num(r.gmv),
+    netSales: num(r.net_sales),
+  }));
+}
+
+export function mapSellerPerformance(rows: OrbidRow[] | null): SellerPerformanceRecord[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({
+    sellerId: str(r.seller_id),
+    storeName: str(r.store_name) || '—',
+    verified: r.verified === true,
+    orderCount: num(r.order_count),
+    gmv: num(r.gmv),
+    commission: num(r.commission),
+    earnings: num(r.earnings),
+    refunds: num(r.refunds),
+    liveProducts: num(r.live_products),
+  }));
+}
+
+export function mapCategoryPerformance(rows: OrbidRow[] | null): CategoryPerformanceRecord[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({
+    category: str(r.category) || 'Uncategorized',
+    orderCount: num(r.order_count),
+    unitsSold: num(r.units_sold),
+    gmv: num(r.gmv),
+    refunded: num(r.refunded),
+  }));
+}
+
+export function mapDeliverySummary(raw: OrbidRow | null): DeliverySummaryRecord | null {
+  if (!raw || raw.success === false) return null;
+  return {
+    totalDeliveries: num(raw.total_deliveries),
+    pendingDispatch: num(raw.pending_dispatch),
+    dispatched: num(raw.dispatched),
+    inTransit: num(raw.in_transit),
+    delivered: num(raw.delivered),
+    failed: num(raw.failed),
+    returned: num(raw.returned),
+    avgDispatchHours: num(raw.avg_dispatch_hours),
+    avgDeliveryHours: num(raw.avg_delivery_hours),
+    onTimeRatePct: num(raw.on_time_rate_pct),
+  };
+}
+
+export function mapReconciliationFlags(rows: OrbidRow[] | null): ReconciliationFlagRecord[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({
+    flag: str(r.flag),
+    reference: str(r.reference),
+    detail: str(r.detail),
+    severity: str(r.severity) || 'investigate',
+  }));
+}
+
+export function mapReturnRefundSummary(raw: OrbidRow | null): ReturnRefundSummaryRecord | null {
+  if (!raw || raw.success === false) return null;
+  return {
+    totalReturns: num(raw.total_returns),
+    pendingReturns: num(raw.pending_returns),
+    approvedReturns: num(raw.approved_returns),
+    rejectedReturns: num(raw.rejected_returns),
+    completedReturns: num(raw.completed_returns),
+    refundedValue: num(raw.refunded_value),
+    refundsCompleted: num(raw.refunds_completed),
+    openDisputes: num(raw.open_disputes),
+    resolvedDisputes: num(raw.resolved_disputes),
+    avgDisputeResolutionHours: num(raw.avg_dispute_resolution_hours),
+  };
+}
+
+export function mapSearchDiscoverySummary(raw: OrbidRow | null): SearchDiscoverySummaryRecord | null {
+  if (!raw || raw.success === false) return null;
+  const topTerms = Array.isArray(raw.top_terms)
+    ? raw.top_terms.map((t) => {
+        const item = (t && typeof t === 'object' ? t : {}) as OrbidRow;
+        return { query: str(item.query), count: num(item.count) };
+      }).filter((t) => t.query)
+    : [];
+  return {
+    totalSearches: num(raw.total_searches),
+    uniqueTerms: num(raw.unique_terms),
+    zeroResultSearches: num(raw.zero_result_searches),
+    zeroResultSharePct: num(raw.zero_result_share_pct),
+    topTerms,
+    recentlyViewedEvents: num(raw.recently_viewed_events),
+  };
+}
+
+export function mapExportLog(rows: OrbidRow[] | null): ReportExportLogRecord[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => ({
+    reportName: str(r.report_name),
+    periodLabel: str(r.period_label),
+    format: str(r.format),
+    createdAt: str(r.created_at),
+  }));
+}
+
+export function mapFinanceSettings(raw: OrbidRow | null): FinanceSettingsRecord | null {
+  if (!raw || typeof raw !== 'object') return null;
+  if (!('engine_version' in raw) && !('vat_bps' in raw)) return null;
+  return {
+    engineVersion: str(raw.engine_version) || '—',
+    financeEngineEnabled: raw.finance_engine_enabled === true,
+    allowFixturePolicies: raw.allow_fixture_policies === true,
+    publishRequiresQuote: raw.publish_requires_quote === true,
+    legacySettlementFallback: raw.legacy_settlement_fallback === true,
+    vatBps: num(raw.vat_bps),
+    vatInclusivePricing: raw.vat_inclusive_pricing === true,
+    goodsTaxEnabled: raw.goods_tax_enabled === true,
+    goodsTaxBps: raw.goods_tax_bps != null ? num(raw.goods_tax_bps) : null,
+    shippingTaxable: raw.shipping_taxable === true,
+    affiliateFeeBps: raw.affiliate_fee_bps != null ? num(raw.affiliate_fee_bps) : null,
+    directAffiliateBase: raw.direct_affiliate_base ? str(raw.direct_affiliate_base) : null,
+    discountFundingMode: raw.discount_funding_mode ? str(raw.discount_funding_mode) : null,
+  };
+}
+
+export function mapCommissionCatalogue(raw: OrbidRow | null): CommissionCatalogueRecord | null {
+  if (!raw || raw.success === false) return null;
+  const nodesRaw = Array.isArray(raw.nodes) ? (raw.nodes as OrbidRow[]) : [];
+  const policiesRaw = (raw.policies && typeof raw.policies === 'object') ? (raw.policies as Record<string, OrbidRow>) : {};
+  const policies: CommissionCatalogueRecord['policies'] = {};
+  for (const [nodeId, modelMap] of Object.entries(policiesRaw)) {
+    if (!modelMap || typeof modelMap !== 'object') continue;
+    policies[nodeId] = {};
+    for (const [model, entryRaw] of Object.entries(modelMap)) {
+      const e = (entryRaw && typeof entryRaw === 'object' ? entryRaw : {}) as OrbidRow;
+      policies[nodeId][model] = {
+        rateBps: num(e.rate_bps),
+        floorKobo: num(e.floor_kobo),
+        capKobo: num(e.cap_kobo),
+        version: num(e.version),
+        sourceNodeId: str(e.source_node_id),
+      };
+    }
+  }
+  return {
+    catalogueVersion: str(raw.catalogue_version) || '—',
+    nodes: nodesRaw.map((n) => ({
+      id: str(n.id),
+      parentId: n.parent_id ? str(n.parent_id) : null,
+      level: num(n.level),
+      label: str(n.label),
+      sourceTag: str(n.source_tag),
+      active: n.active !== false,
+    })),
+    policies,
+    quarantinedCount: Array.isArray(raw.quarantined) ? raw.quarantined.length : 0,
+  };
+}
+
+const VALID_ROLES = new Set<RoleKey>([
+  'super_admin',
+  'product_admin',
+  'vendor_admin',
+  'order_admin',
+  'finance_admin',
+  'support_admin',
+  'logistics_admin',
+  'chinese_manager',
+]);
+
+export function mapAdminAccounts(rows: OrbidRow[] | null): AdminAccount[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.map((r) => {
+    const email = str(r.email);
+    const fullName = str(r.full_name);
+    const rawRole = str(r.role) as RoleKey;
+    const role: AdminAccount['role'] = VALID_ROLES.has(rawRole) ? rawRole : 'support_admin';
+    const revoked = r.revoked_at !== null && r.revoked_at !== undefined && str(r.revoked_at) !== '';
+    return {
+      id: str(r.user_id),
+      assignmentKey: `${str(r.user_id)}:${role}`,
+      name: fullName || (email ? email.split('@')[0] : str(r.user_id).slice(0, 8)),
+      email: email || '—',
+      role,
+      status: revoked ? 'disabled' : 'active',
+      lastActive: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+    };
+  });
+}
+
+export async function readSummaryWindow(period: ReportPeriod = 'month'): Promise<Partial<BackendSnapshot> | null> {
+  if (!supabase) return null;
+  const { from, to, granularity } = periodWindow(period);
+  const [
+    finRaw,
+    custRaw,
+    trendRaw,
+    sellerRaw,
+    catRaw,
+    delivRaw,
+    reconRaw,
+    retRaw,
+    searchRaw,
+  ] = await Promise.all([
+    safeRpc<OrbidRow>('get_platform_financial_summary', { p_from: from, p_to: to }),
+    safeRpc<OrbidRow>('get_customer_summary', { p_from: from, p_to: to }),
+    safeRpc<OrbidRow[]>('get_sales_trend', { p_from: from, p_to: to, p_granularity: granularity }),
+    safeRpc<OrbidRow[]>('get_seller_performance_admin', { p_from: from, p_to: to }),
+    safeRpc<OrbidRow[]>('get_category_performance', { p_from: from, p_to: to }),
+    safeRpc<OrbidRow>('get_delivery_summary', { p_from: from, p_to: to }),
+    safeRpc<OrbidRow[]>('get_payment_reconciliation', { p_from: from, p_to: to }),
+    safeRpc<OrbidRow>('get_return_refund_summary', { p_from: from, p_to: to }),
+    safeRpc<OrbidRow>('get_search_discovery_summary', { p_from: from, p_to: to }),
+  ]);
+
+  const out: Partial<BackendSnapshot> = {};
+  const financialSummary = mapFinancialSummary(finRaw);
+  if (financialSummary) out.financialSummary = financialSummary;
+  const customerSummary = mapCustomerSummary(custRaw);
+  if (customerSummary) out.customerSummary = customerSummary;
+  if (trendRaw !== null) out.salesTrend = mapSalesTrend(trendRaw);
+  if (sellerRaw !== null) out.sellerPerformance = mapSellerPerformance(sellerRaw);
+  if (catRaw !== null) out.categoryPerformance = mapCategoryPerformance(catRaw);
+  const deliverySummary = mapDeliverySummary(delivRaw);
+  if (deliverySummary) out.deliverySummary = deliverySummary;
+  if (reconRaw !== null) out.paymentReconciliation = mapReconciliationFlags(reconRaw);
+  const returnRefundSummary = mapReturnRefundSummary(retRaw);
+  if (returnRefundSummary) out.returnRefundSummary = returnRefundSummary;
+  const searchDiscoverySummary = mapSearchDiscoverySummary(searchRaw);
+  if (searchDiscoverySummary) out.searchDiscoverySummary = searchDiscoverySummary;
+  return out;
+}
+
+export async function readSettingsAndAccounts(): Promise<Partial<BackendSnapshot> | null> {
+  if (!supabase) return null;
+  const [exportRaw, financeRaw, catalogueRaw, adminsRaw] = await Promise.all([
+    safeRpc<OrbidRow[]>('get_orbid_report_export_log', { p_limit: 20 }),
+    safeRpc<OrbidRow>('get_orbid_finance_settings'),
+    safeRpc<OrbidRow>('get_orbid_commission_catalogue'),
+    safeRpc<OrbidRow[]>('admin_list_role_assignments'),
+  ]);
+
+  const out: Partial<BackendSnapshot> = {};
+  if (exportRaw !== null) out.reportExportLog = mapExportLog(exportRaw);
+  const financeSettings = mapFinanceSettings(financeRaw);
+  if (financeSettings) out.financeSettings = financeSettings;
+  const commissionCatalogue = mapCommissionCatalogue(catalogueRaw);
+  if (commissionCatalogue) out.commissionCatalogue = commissionCatalogue;
+  if (adminsRaw !== null) out.admins = mapAdminAccounts(adminsRaw);
+  return out;
+}
+
+// ---- M6: Shared Orbid Admin Read Queues (BE-047, BE-060, BE-065, BE-070, BE-075, BE-078, BE-082) ----
+
+function normOrderStatus(raw: string): OrderStatus {
+  const s = (raw || '').toLowerCase();
+  if (s === 'completed' || s === 'delivered') return 'delivered';
+  if (s === 'shipped' || s === 'dispatched' || s === 'in_transit') return 'shipped';
+  if (s === 'processing' || s === 'confirmed') return 'processing';
+  if (s === 'cancelled' || s === 'refunded') return 'cancelled';
+  return 'pending';
+}
+
+function normOrderPayment(raw: string): OrderRecord['payment'] {
+  const s = (raw || '').toLowerCase();
+  if (s === 'released_to_seller') return 'paid';
+  if (s === 'held_in_escrow') return 'escrowed';
+  if (s === 'refunded') return 'refunded';
+  return 'pending';
+}
+
+function normReturnStatus(raw: string): ReturnRecord['status'] {
+  const s = (raw || '').toLowerCase();
+  if (s === 'refunded' || s === 'replaced' || s === 'completed') return 'refunded';
+  if (s === 'approved' || s === 'in_return' || s === 'seller_received' || s === 'inspected') return 'approved';
+  if (s === 'rejected' || s === 'cancelled') return 'rejected';
+  return 'requested';
+}
+
+function normSupportStatus(raw: string): SupportTicket['status'] {
+  const s = (raw || '').toLowerCase();
+  if (s === 'resolved' || s === 'closed') return 'resolved';
+  if (s === 'in_progress') return 'in_progress';
+  return 'open';
+}
+
+export async function readAdminQueues(): Promise<Partial<BackendSnapshot> | null> {
+  if (!supabase) return null;
+  const [custRes, vendorRes, supportRes, orderRes, returnRes, disputeRes, settlementRes] = await Promise.all([
+    safeRpc<OrbidRow>('admin_list_customers', { p_query: null, p_status: null, p_limit: 100, p_offset: 0 }),
+    safeRpc<OrbidRow>('admin_list_vendor_applications'),
+    safeRpc<OrbidRow>('admin_list_support_requests', { p_status: null, p_query: null, p_limit: 100, p_offset: 0 }),
+    safeRpc<OrbidRow>('admin_list_orders', { p_status: null, p_query: null, p_limit: 100, p_offset: 0 }),
+    safeRpc<OrbidRow>('admin_list_returns', { p_limit: 100, p_offset: 0 }),
+    safeRpc<OrbidRow>('admin_list_disputes', { p_limit: 100, p_offset: 0 }),
+    safeRpc<OrbidRow>('admin_list_settlements', { p_limit: 100, p_offset: 0 }),
+  ]);
+
+  const out: Partial<BackendSnapshot> = {};
+
+  if (custRes && custRes.success !== false && Array.isArray(custRes.rows)) {
+    out.customers = (custRes.rows as OrbidRow[]).map((r): CustomerRecord => ({
+      id: str(r.id),
+      name: str(r.full_name) || '—',
+      email: str(r.email) || '—',
+      phone: str(r.phone) || '—',
+      state: str(r.state) || '—',
+      joined: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+      orders: num(r.orders_count),
+      spend: num(r.total_spend),
+      status: 'active',
+      walletBalance: num(r.wallet_balance),
+      lastActive: str(r.last_active) ? str(r.last_active).slice(0, 10) : '—',
+      activities: [],
+    }));
+  }
+
+  if (vendorRes && vendorRes.success !== false && Array.isArray(vendorRes.applications)) {
+    const docsByUser = new Map<string, OrbidRow[]>();
+    const docsList = Array.isArray(vendorRes.documents) ? (vendorRes.documents as OrbidRow[]) : [];
+    for (const d of docsList) {
+      const uid = str(d.user_id);
+      const arr = docsByUser.get(uid) ?? [];
+      arr.push(d);
+      docsByUser.set(uid, arr);
+    }
+    const appsByUser = new Map<string, OrbidRow>();
+    for (const a of vendorRes.applications as OrbidRow[]) {
+      const uid = str(a.user_id);
+      if (!appsByUser.has(uid)) appsByUser.set(uid, a);
+    }
+    const vendors: VendorRecord[] = [];
+    for (const [uid, app] of appsByUser) {
+      const userDocs = docsByUser.get(uid) ?? [];
+      const docStatuses = userDocs.map((d) => normDocStatus(str(d.status)));
+      const appStatus = str(app.status);
+      const country = str(app.country).toLowerCase();
+      vendors.push({
+        id: uid,
+        name: str(app.store_name) || '—',
+        owner: str(app.full_name) || '—',
+        email: str(app.email) || '—',
+        phone: str(app.phone) || '—',
+        category: str(app.capability) || '—',
+        state: str(app.state) || '—',
+        status: normVendorQueueStatus(appStatus, docStatuses),
+        kycStatus: normKycStatus(appStatus, docStatuses),
+        docs: userDocs.map((d) => ({ name: str(d.doc_type), status: normDocStatus(str(d.status)) })),
+        commissionPct: 0,
+        sales: 0,
+        orders: 0,
+        rating: 0,
+        isChinese: country === 'cn' || country === 'china',
+        registeredAt: str(app.submitted_at) ? str(app.submitted_at).slice(0, 10) : '—',
+      });
+    }
+    out.vendors = vendors;
+  }
+
+  if (supportRes && supportRes.success !== false && Array.isArray(supportRes.rows)) {
+    out.supportTickets = (supportRes.rows as OrbidRow[]).map((r): SupportTicket => ({
+      id: str(r.id),
+      reference: str(r.reference),
+      customer: str(r.full_name) || '—',
+      email: str(r.email) || '—',
+      reason: str(r.reason),
+      detail: str(r.details),
+      status: normSupportStatus(str(r.status)),
+      response: r.admin_response ? str(r.admin_response) : undefined,
+      date: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+    }));
+  }
+
+  if (orderRes && orderRes.success !== false && Array.isArray(orderRes.rows)) {
+    out.orders = (orderRes.rows as OrbidRow[]).map((r): OrderRecord => {
+      const ch = str(r.channel).toLowerCase();
+      const channel: OrderRecord['channel'] = ch.includes('auction')
+        ? 'Auction'
+        : ch.includes('split')
+          ? 'Split Share'
+          : 'E-commerce';
+      return {
+        id: str(r.id),
+        reference: str(r.order_reference) || str(r.id).slice(0, 8),
+        customer: str(r.customer_name) || '—',
+        vendor: str(r.vendor_name) || '—',
+        items: num(r.items_count),
+        total: num(r.total_amount),
+        channel,
+        fulfilment: normOrderStatus(str(r.order_status)),
+        payment: normOrderPayment(str(r.payment_status)),
+        date: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+        courier: r.courier ? str(r.courier) : undefined,
+        tracking: r.tracking_reference ? str(r.tracking_reference) : undefined,
+      };
+    });
+  }
+
+  if (returnRes && returnRes.success !== false && Array.isArray(returnRes.rows)) {
+    out.returns = (returnRes.rows as OrbidRow[]).map((r): ReturnRecord => ({
+      id: str(r.id),
+      reference: str(r.reference),
+      orderRef: str(r.order_reference),
+      customer: str(r.customer_name) || '—',
+      vendor: str(r.vendor_name) || '—',
+      reason: str(r.reason),
+      amount: num(r.amount),
+      status: normReturnStatus(str(r.status)),
+      date: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+    }));
+  }
+
+  if (disputeRes && disputeRes.success !== false && Array.isArray(disputeRes.rows)) {
+    out.disputes = (disputeRes.rows as OrbidRow[]).map((r): DisputeRecord => ({
+      id: str(r.id),
+      reference: str(r.id).slice(0, 8),
+      orderRef: str(r.order_reference),
+      buyer: str(r.buyer_name) || '—',
+      vendor: str(r.vendor_name) || '—',
+      reason: str(r.reason),
+      detail: str(r.description),
+      status: str(r.status) === 'resolved' || str(r.status) === 'closed' ? 'resolved' : 'open',
+      resolution: r.resolution_notes ? str(r.resolution_notes) : undefined,
+      date: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+    }));
+  }
+
+  if (settlementRes && settlementRes.success !== false && Array.isArray(settlementRes.rows)) {
+    out.settlements = (settlementRes.rows as OrbidRow[]).map((r): SettlementRecord => ({
+      id: str(r.id),
+      vendor: str(r.vendor_name) || '—',
+      orderRef: str(r.order_reference),
+      gross: num(r.gross_amount),
+      commissionPct: num(r.commission_pct),
+      commission: num(r.commission_amount),
+      net: num(r.net_amount),
+      status: str(r.status) === 'completed' ? 'settled' : 'pending',
+      date: str(r.completed_at) ? str(r.completed_at).slice(0, 10) : '—',
+    }));
+  }
+
+  return out;
+}
