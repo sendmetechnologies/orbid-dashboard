@@ -14,7 +14,10 @@ Status: C0, M1, C1, M2, M3, M4, M5, and M6 accepted; **M8 (final checklist recon
 - **M5** — **Accepted** (remaining deployed write RPCs: `BE-088` payout completion, `BE-076/077` returns, `BE-079` disputes, `BE-141` review reports, `BE-125` ad campaigns, `M4-F01` role-switch revoke).
 - **M6** — **Accepted** (`20261225110000_admin_dashboard_read_and_chinese_rpc.sql` applied to `ldhhvbufltmstqxcsxpd`, 13 RPCs live-verified 401 anon / 200 admin / denied non-admin, wired into `read-client.ts`/`write-client.ts`/`store.tsx`).
 - **M7** — **Partially wired / Deferred** (`R54`/`R55`/`R57`/`R78` reads & campaign/featured writes wired; remaining M7 promotions/CMS writes stay on `unavailable.ts`).
-- **M8** — **Round 1 submitted** (`R01–R93` reconciled, local Git repo initialized, `docs/M8_REVIEW.md`).
+- **M8** — **Accepted** (`R01–R93` reconciled, local Git repo initialized, `docs/M8_REVIEW.md`).
+- **M9 (Phase 1)** — **Accepted** (role-scoped server guards `20261227120000_m9_role_scoped_admin_guards.sql`, `admin-manage-user` Edge Function `BE-171`/`BE-173`, multi-role UI & scoped data loading, preview mode removed, `docs/M9_REVIEW.md`).
+- **M10 (Phase 2)** — **Accepted** (`20261227130000_m10_complete_admin_rpcs.sql` applied to `ldhhvbufltmstqxcsxpd` in 35/35 parts, 27/27 anon 401 + live role-scoped smoke checks PASS, full `read-client.ts`/`write-client.ts` + `BE-156` CSV export wired, `docs/M10_REVIEW.md`).
+- **M11 (Phase 3)** — **Complete / Round 1 submitted** (live Playwright browser verification across unauthenticated, non-admin, all 8 roles, and multi-role union PASS with 0 `pageerror`s and 0 401/403 console errors on allowed pages; local commit on `master`, `docs/M11_REVIEW.md`).
 
 ## Project identity
 

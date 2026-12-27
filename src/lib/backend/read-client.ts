@@ -1,18 +1,26 @@
 import { supabase } from '../supabase';
 import type {
+  ActivityLogEntry,
   AdminAccount,
   BackendSnapshot,
   BannerRecord,
+  CampaignRecord,
   CategoryPerformanceRecord,
   CategoryRecord,
   CommissionCatalogueRecord,
+  CouponRecord,
   CustomerRecord,
   CustomerSummaryRecord,
+  DeliveryComplaint,
   DeliveryRecord,
   DeliverySummaryRecord,
   DisputeRecord,
+  FaqRecord,
   FinanceSettingsRecord,
   FinancialSummaryRecord,
+  FlashSaleRecord,
+  HomepageSectionRecord,
+  NotificationRecord,
   OrderRecord,
   OrderStatus,
   PaymentRecord,
@@ -20,14 +28,18 @@ import type {
   ProductStatus,
   ReconciliationFlagRecord,
   ReportExportLogRecord,
+  ReportedVendor,
   ReturnRecord,
   ReturnRefundSummaryRecord,
+  ReviewRecord,
   RoleKey,
   SalesTrendPoint,
   SearchDiscoverySummaryRecord,
   SellerPerformanceRecord,
   SettlementRecord,
+  SiteSettings,
   SupportTicket,
+  VendorComplaint,
   VendorRecord,
   WithdrawalRecord,
 } from '../types';
@@ -102,10 +114,17 @@ export interface CatalogSnapshot {
   categories: CategoryRecord[];
 }
 
-// Returns null when the client is unconfigured (local preview) or the read is
-// unavailable; callers keep the existing empty snapshot rather than faking data.
-export async function readCatalog(): Promise<CatalogSnapshot | null> {
+const hasAnyRole = (roles: RoleKey[] | undefined, allowed: RoleKey[]): boolean => {
+  if (!roles || roles.length === 0) return false;
+  if (roles.includes('super_admin')) return true;
+  return allowed.some((r) => roles.includes(r));
+};
+
+// Returns null when the client is unconfigured or the read is unavailable;
+// callers keep the existing empty snapshot rather than faking data.
+export async function readCatalog(roles?: RoleKey[]): Promise<CatalogSnapshot | null> {
   if (!supabase) return null;
+  if (roles && !hasAnyRole(roles, ['product_admin', 'vendor_admin'])) return null;
   const [productsRes, categoriesRes] = await Promise.all([
     supabase.from('orbid_products').select('*'),
     supabase.from('orbid_categories').select('*'),
@@ -298,7 +317,7 @@ async function loadVendorQueue(client: NonNullable<typeof supabase>, out: Partia
   }
 }
 
-export async function readAdminLists(): Promise<Partial<BackendSnapshot> | null> {
+export async function readAdminLists(roles?: RoleKey[]): Promise<Partial<BackendSnapshot> | null> {
   if (!supabase) return null;
   const client = supabase;
   const out: Partial<BackendSnapshot> = {};
@@ -317,14 +336,24 @@ export async function readAdminLists(): Promise<Partial<BackendSnapshot> | null>
     }
   };
 
-  await Promise.all([
-    load('orbid_payments', 'payments', mapPayment),
-    load('orbid_withdrawals', 'withdrawals', mapWithdrawal),
-    load('orbid_deliveries', 'deliveries', mapDelivery),
-    load('orbid_promo_slides', 'banners', mapBanner),
-  ]);
+  const tasks: Promise<void>[] = [];
+  if (!roles || hasAnyRole(roles, ['finance_admin'])) {
+    tasks.push(load('orbid_payments', 'payments', mapPayment));
+  }
+  if (!roles || hasAnyRole(roles, ['finance_admin', 'chinese_manager'])) {
+    tasks.push(load('orbid_withdrawals', 'withdrawals', mapWithdrawal));
+  }
+  if (!roles || hasAnyRole(roles, ['logistics_admin'])) {
+    tasks.push(load('orbid_deliveries', 'deliveries', mapDelivery));
+  }
+  if (!roles || hasAnyRole(roles, ['super_admin'])) {
+    tasks.push(load('orbid_promo_slides', 'banners', mapBanner));
+  }
+  if (!roles || hasAnyRole(roles, ['vendor_admin', 'chinese_manager'])) {
+    tasks.push(loadVendorQueue(client, out));
+  }
 
-  await loadVendorQueue(client, out);
+  await Promise.all(tasks);
 
   return out;
 }
@@ -587,20 +616,28 @@ export function mapAdminAccounts(rows: OrbidRow[] | null): AdminAccount[] {
     const rawRole = str(r.role) as RoleKey;
     const role: AdminAccount['role'] = VALID_ROLES.has(rawRole) ? rawRole : 'support_admin';
     const revoked = r.revoked_at !== null && r.revoked_at !== undefined && str(r.revoked_at) !== '';
+    const bannedUntil = r.banned_until ? Date.parse(str(r.banned_until)) : NaN;
+    const isBanned = Number.isFinite(bannedUntil) && bannedUntil > Date.now();
     return {
       id: str(r.user_id),
       assignmentKey: `${str(r.user_id)}:${role}`,
       name: fullName || (email ? email.split('@')[0] : str(r.user_id).slice(0, 8)),
       email: email || '—',
       role,
-      status: revoked ? 'disabled' : 'active',
+      status: revoked || isBanned ? 'disabled' : 'active',
       lastActive: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
     };
   });
 }
 
-export async function readSummaryWindow(period: ReportPeriod = 'month'): Promise<Partial<BackendSnapshot> | null> {
+export async function readSummaryWindow(period: ReportPeriod = 'month', roles?: RoleKey[]): Promise<Partial<BackendSnapshot> | null> {
   if (!supabase) return null;
+  const allowFinance = !roles || hasAnyRole(roles, ['finance_admin']);
+  const allowSellerPerf = allowFinance || hasAnyRole(roles, ['vendor_admin']);
+  const allowDelivery = allowFinance || hasAnyRole(roles, ['logistics_admin']);
+  const allowReturn = allowFinance || hasAnyRole(roles, ['order_admin']);
+  if (!allowFinance && !allowSellerPerf && !allowDelivery && !allowReturn) return null;
+
   const { from, to, granularity } = periodWindow(period);
   const [
     finRaw,
@@ -613,15 +650,15 @@ export async function readSummaryWindow(period: ReportPeriod = 'month'): Promise
     retRaw,
     searchRaw,
   ] = await Promise.all([
-    safeRpc<OrbidRow>('get_platform_financial_summary', { p_from: from, p_to: to }),
-    safeRpc<OrbidRow>('get_customer_summary', { p_from: from, p_to: to }),
-    safeRpc<OrbidRow[]>('get_sales_trend', { p_from: from, p_to: to, p_granularity: granularity }),
-    safeRpc<OrbidRow[]>('get_seller_performance_admin', { p_from: from, p_to: to }),
-    safeRpc<OrbidRow[]>('get_category_performance', { p_from: from, p_to: to }),
-    safeRpc<OrbidRow>('get_delivery_summary', { p_from: from, p_to: to }),
-    safeRpc<OrbidRow[]>('get_payment_reconciliation', { p_from: from, p_to: to }),
-    safeRpc<OrbidRow>('get_return_refund_summary', { p_from: from, p_to: to }),
-    safeRpc<OrbidRow>('get_search_discovery_summary', { p_from: from, p_to: to }),
+    allowFinance ? safeRpc<OrbidRow>('get_platform_financial_summary', { p_from: from, p_to: to }) : Promise.resolve(null),
+    allowFinance ? safeRpc<OrbidRow>('get_customer_summary', { p_from: from, p_to: to }) : Promise.resolve(null),
+    allowFinance ? safeRpc<OrbidRow[]>('get_sales_trend', { p_from: from, p_to: to, p_granularity: granularity }) : Promise.resolve(null),
+    allowSellerPerf ? safeRpc<OrbidRow[]>('get_seller_performance_admin', { p_from: from, p_to: to }) : Promise.resolve(null),
+    allowFinance ? safeRpc<OrbidRow[]>('get_category_performance', { p_from: from, p_to: to }) : Promise.resolve(null),
+    allowDelivery ? safeRpc<OrbidRow>('get_delivery_summary', { p_from: from, p_to: to }) : Promise.resolve(null),
+    allowFinance ? safeRpc<OrbidRow[]>('get_payment_reconciliation', { p_from: from, p_to: to }) : Promise.resolve(null),
+    allowReturn ? safeRpc<OrbidRow>('get_return_refund_summary', { p_from: from, p_to: to }) : Promise.resolve(null),
+    allowFinance ? safeRpc<OrbidRow>('get_search_discovery_summary', { p_from: from, p_to: to }) : Promise.resolve(null),
   ]);
 
   const out: Partial<BackendSnapshot> = {};
@@ -642,13 +679,17 @@ export async function readSummaryWindow(period: ReportPeriod = 'month'): Promise
   return out;
 }
 
-export async function readSettingsAndAccounts(): Promise<Partial<BackendSnapshot> | null> {
+export async function readSettingsAndAccounts(roles?: RoleKey[]): Promise<Partial<BackendSnapshot> | null> {
   if (!supabase) return null;
+  const allowFinance = !roles || hasAnyRole(roles, ['finance_admin']);
+  const allowSuper = !roles || hasAnyRole(roles, ['super_admin']);
+  if (!allowFinance && !allowSuper) return null;
+
   const [exportRaw, financeRaw, catalogueRaw, adminsRaw] = await Promise.all([
-    safeRpc<OrbidRow[]>('get_orbid_report_export_log', { p_limit: 20 }),
-    safeRpc<OrbidRow>('get_orbid_finance_settings'),
-    safeRpc<OrbidRow>('get_orbid_commission_catalogue'),
-    safeRpc<OrbidRow[]>('admin_list_role_assignments'),
+    allowFinance ? safeRpc<OrbidRow[]>('get_orbid_report_export_log', { p_limit: 20 }) : Promise.resolve(null),
+    allowFinance ? safeRpc<OrbidRow>('get_orbid_finance_settings') : Promise.resolve(null),
+    allowFinance ? safeRpc<OrbidRow>('get_orbid_commission_catalogue') : Promise.resolve(null),
+    allowSuper ? safeRpc<OrbidRow[]>('admin_list_role_assignments') : Promise.resolve(null),
   ]);
 
   const out: Partial<BackendSnapshot> = {};
@@ -695,16 +736,22 @@ function normSupportStatus(raw: string): SupportTicket['status'] {
   return 'open';
 }
 
-export async function readAdminQueues(): Promise<Partial<BackendSnapshot> | null> {
+export async function readAdminQueues(roles?: RoleKey[]): Promise<Partial<BackendSnapshot> | null> {
   if (!supabase) return null;
+  const allowSupport = !roles || hasAnyRole(roles, ['support_admin']);
+  const allowVendor = !roles || hasAnyRole(roles, ['vendor_admin', 'chinese_manager']);
+  const allowOrder = !roles || hasAnyRole(roles, ['order_admin']);
+  const allowDisputes = allowSupport || allowOrder;
+  const allowSettlements = !roles || hasAnyRole(roles, ['finance_admin']);
+
   const [custRes, vendorRes, supportRes, orderRes, returnRes, disputeRes, settlementRes] = await Promise.all([
-    safeRpc<OrbidRow>('admin_list_customers', { p_query: null, p_status: null, p_limit: 100, p_offset: 0 }),
-    safeRpc<OrbidRow>('admin_list_vendor_applications'),
-    safeRpc<OrbidRow>('admin_list_support_requests', { p_status: null, p_query: null, p_limit: 100, p_offset: 0 }),
-    safeRpc<OrbidRow>('admin_list_orders', { p_status: null, p_query: null, p_limit: 100, p_offset: 0 }),
-    safeRpc<OrbidRow>('admin_list_returns', { p_limit: 100, p_offset: 0 }),
-    safeRpc<OrbidRow>('admin_list_disputes', { p_limit: 100, p_offset: 0 }),
-    safeRpc<OrbidRow>('admin_list_settlements', { p_limit: 100, p_offset: 0 }),
+    allowSupport ? safeRpc<OrbidRow>('admin_list_customers', { p_query: null, p_status: null, p_limit: 100, p_offset: 0 }) : Promise.resolve(null),
+    allowVendor ? safeRpc<OrbidRow>('admin_list_vendor_applications') : Promise.resolve(null),
+    allowSupport ? safeRpc<OrbidRow>('admin_list_support_requests', { p_status: null, p_query: null, p_limit: 100, p_offset: 0 }) : Promise.resolve(null),
+    allowOrder ? safeRpc<OrbidRow>('admin_list_orders', { p_status: null, p_query: null, p_limit: 100, p_offset: 0 }) : Promise.resolve(null),
+    allowOrder ? safeRpc<OrbidRow>('admin_list_returns', { p_limit: 100, p_offset: 0 }) : Promise.resolve(null),
+    allowDisputes ? safeRpc<OrbidRow>('admin_list_disputes', { p_limit: 100, p_offset: 0 }) : Promise.resolve(null),
+    allowSettlements ? safeRpc<OrbidRow>('admin_list_settlements', { p_limit: 100, p_offset: 0 }) : Promise.resolve(null),
   ]);
 
   const out: Partial<BackendSnapshot> = {};
@@ -848,6 +895,177 @@ export async function readAdminQueues(): Promise<Partial<BackendSnapshot> | null
       status: str(r.status) === 'completed' ? 'settled' : 'pending',
       date: str(r.completed_at) ? str(r.completed_at).slice(0, 10) : '—',
     }));
+  }
+
+  return out;
+}
+
+// ---- M10: Remaining Read Bundles (Activity, Complaints, Promotions, Trust, Settings/CMS) ----
+
+export async function readM10Bundles(roles?: RoleKey[]): Promise<Partial<BackendSnapshot> | null> {
+  if (!supabase) return null;
+  const allowAny = !roles || roles.length > 0;
+  const allowVendor = !roles || hasAnyRole(roles, ['vendor_admin']);
+  const allowLogistics = !roles || hasAnyRole(roles, ['logistics_admin']);
+  const allowSupport = !roles || hasAnyRole(roles, ['support_admin']);
+  const allowSuper = !roles || hasAnyRole(roles, ['super_admin']);
+
+  const [actRes, vcRes, dcRes, promoRes, trustRes, cfgRes] = await Promise.all([
+    allowAny ? safeRpc<OrbidRow>('admin_list_activity', { p_limit: 50 }) : Promise.resolve(null),
+    allowVendor ? safeRpc<OrbidRow>('admin_list_vendor_complaints') : Promise.resolve(null),
+    allowLogistics ? safeRpc<OrbidRow>('admin_list_delivery_complaints') : Promise.resolve(null),
+    allowSuper ? safeRpc<OrbidRow>('admin_list_promotions_bundle') : Promise.resolve(null),
+    allowSupport ? safeRpc<OrbidRow>('admin_list_trust_bundle') : Promise.resolve(null),
+    allowAny ? safeRpc<OrbidRow>('admin_get_site_settings_bundle') : Promise.resolve(null),
+  ]);
+
+  const out: Partial<BackendSnapshot> = {};
+
+  if (actRes && actRes.success !== false && Array.isArray(actRes.rows)) {
+    out.auditLog = (actRes.rows as OrbidRow[]).map((r): ActivityLogEntry => ({
+      id: str(r.id),
+      text: str(r.text),
+      at: str(r.at) ? str(r.at).slice(0, 16).replace('T', ' ') : '—',
+    }));
+  }
+
+  if (vcRes && vcRes.success !== false && Array.isArray(vcRes.rows)) {
+    out.vendorComplaints = (vcRes.rows as OrbidRow[]).map((r): VendorComplaint => ({
+      id: str(r.id),
+      vendorId: str(r.vendor_id),
+      vendorName: str(r.vendor_name) || '—',
+      reporter: str(r.reporter) || '—',
+      subject: str(r.subject),
+      detail: str(r.detail),
+      status: (str(r.status) as VendorComplaint['status']) || 'open',
+      date: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+    }));
+  }
+
+  if (dcRes && dcRes.success !== false && Array.isArray(dcRes.rows)) {
+    out.deliveryComplaints = (dcRes.rows as OrbidRow[]).map((r): DeliveryComplaint => ({
+      id: str(r.id),
+      reference: str(r.reference),
+      customer: str(r.customer) || '—',
+      orderRef: str(r.order_ref) || '—',
+      detail: str(r.detail),
+      status: str(r.status) === 'resolved' ? 'resolved' : 'open',
+      date: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+    }));
+  }
+
+  if (promoRes && promoRes.success !== false) {
+    if (Array.isArray(promoRes.coupons)) {
+      out.coupons = (promoRes.coupons as OrbidRow[]).map((r): CouponRecord => ({
+        id: str(r.id),
+        code: str(r.code),
+        type: str(r.discount_type) === 'percentage' ? 'Percent' : 'Fixed',
+        value: num(r.discount_value),
+        minPurchase: num(r.min_purchase),
+        uses: 0,
+        limit: num(r.max_redemptions),
+        expires: str(r.expires_at) ? str(r.expires_at).slice(0, 10) : '—',
+        status: r.is_active === false ? 'paused' : 'active',
+      }));
+    }
+    if (Array.isArray(promoRes.campaigns)) {
+      out.campaigns = (promoRes.campaigns as OrbidRow[]).map((r): CampaignRecord => {
+        const st = str(r.status);
+        const status: CampaignRecord['status'] = st === 'approved' || st === 'active' ? 'live' : st === 'rejected' ? 'rejected' : 'pending';
+        return {
+          id: str(r.id),
+          name: str(r.name),
+          seller: str(r.seller_id).slice(0, 8),
+          format: str(r.format),
+          budget: num(r.budget),
+          status,
+          dates: str(r.starts_at) ? str(r.starts_at).slice(0, 10) : '—',
+        };
+      });
+    }
+    if (Array.isArray(promoRes.flash_sales)) {
+      out.flashSales = (promoRes.flash_sales as OrbidRow[]).map((r): FlashSaleRecord => ({
+        id: str(r.id),
+        title: str(r.title),
+        products: num(r.product_count),
+        discount: num(r.discount_pct),
+        window: str(r.window_label) || '—',
+        status: (str(r.status) as FlashSaleRecord['status']) || 'scheduled',
+      }));
+    }
+    if (Array.isArray(promoRes.notifications)) {
+      out.notifications = (promoRes.notifications as OrbidRow[]).map((r): NotificationRecord => ({
+        id: str(r.id),
+        title: str(r.title),
+        audience: 'All users',
+        channel: 'In-app',
+        sentAt: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+        reach: 1,
+      }));
+    }
+    if (Array.isArray(promoRes.featured_vendors)) {
+      out.featuredVendors = (promoRes.featured_vendors as unknown[]).map((x) => String(x));
+    }
+  }
+
+  if (trustRes && trustRes.success !== false) {
+    if (Array.isArray(trustRes.reviews)) {
+      out.reviews = (trustRes.reviews as OrbidRow[]).map((r): ReviewRecord => ({
+        id: str(r.id),
+        product: str(r.product) || 'Product',
+        customer: str(r.customer) || '—',
+        vendor: str(r.vendor) || '—',
+        rating: num(r.rating),
+        body: str(r.body),
+        status: str(r.status) === 'hidden' ? 'hidden' : 'published',
+        date: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+      }));
+    }
+    if (Array.isArray(trustRes.reported_vendors)) {
+      out.reportedVendors = (trustRes.reported_vendors as OrbidRow[]).map((r): ReportedVendor => ({
+        id: str(r.id),
+        vendor: str(r.vendor_name) || '—',
+        reporter: str(r.reporter) || '—',
+        reason: str(r.reason),
+        detail: str(r.detail),
+        status: (str(r.status) as ReportedVendor['status']) || 'open',
+        findings: r.findings ? str(r.findings) : undefined,
+        date: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+      }));
+    }
+  }
+
+  if (cfgRes && cfgRes.success !== false) {
+    const cfg = (cfgRes.config && typeof cfgRes.config === 'object' ? cfgRes.config : {}) as OrbidRow;
+    const settings: SiteSettings = {
+      siteName: str(cfg.site_name) || 'Orbid',
+      supportEmail: str(cfg.support_email) || '—',
+      supportPhone: str(cfg.support_phone) || '—',
+      terms: str(cfg.terms_text),
+      privacy: str(cfg.privacy_text),
+      deliveryFee: cfg.delivery_fee != null ? num(cfg.delivery_fee) : null,
+      minWithdrawal: cfg.min_withdrawal_amount != null ? num(cfg.min_withdrawal_amount) : null,
+      sendmeEnabled: cfg.sendme_enabled != null ? cfg.sendme_enabled === true : null,
+      escrowWindowHours: cfg.escrow_window_hours != null ? num(cfg.escrow_window_hours) : null,
+    };
+    out.settings = settings;
+    if (Array.isArray(cfgRes.sections)) {
+      out.homepageSections = (cfgRes.sections as OrbidRow[]).map((s): HomepageSectionRecord => ({
+        id: str(s.id),
+        title: str(s.title),
+        type: str(s.section_type),
+        active: s.is_active !== false,
+        order: num(s.display_order),
+      }));
+    }
+    if (Array.isArray(cfgRes.faqs)) {
+      out.faqs = (cfgRes.faqs as OrbidRow[]).map((f): FaqRecord => ({
+        id: str(f.id),
+        question: str(f.question),
+        answer: str(f.answer),
+        category: str(f.category) || 'Buying',
+      }));
+    }
   }
 
   return out;

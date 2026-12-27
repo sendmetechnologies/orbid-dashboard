@@ -51,7 +51,7 @@ import {
   ChevronRight,
   type LucideIcon,
 } from 'lucide-react';
-import { NAV_GROUPS, ROLE_META, ROLE_ORDER, SECTION_META, type NavGroup, type SectionKey } from '../lib/types';
+import { NAV_GROUPS, ROLE_META, SECTION_META, type NavGroup, type SectionKey } from '../lib/types';
 import { useApp } from '../state/store';
 import { Avatar, Button, cx } from './ui';
 
@@ -114,11 +114,13 @@ const PAGE_ICONS: Record<SectionKey, LucideIcon> = {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { data, section, navigate, role, switchRole, displayName, email, signOut, toasts, dismissToast, liveAuth } = useApp();
+  const { section, navigate, roles, allowedSections, displayName, email, signOut, toasts, dismissToast } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const allowed = ROLE_META[role].sections;
-  const currentMeta = SECTION_META[section === 'login' ? allowed[0] : section];
+  const allowed = allowedSections;
+  const fallbackSection = allowed[0] ?? 'overview';
+  const currentMeta = SECTION_META[section === 'login' ? fallbackSection : section];
   const [openGroups, setOpenGroups] = useState<NavGroup[]>(() => [currentMeta.group]);
+  const roleLabel = roles.map((r) => ROLE_META[r].label).join(' · ') || 'Admin';
 
   useEffect(() => {
     if (section === 'login') return;
@@ -153,7 +155,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className={cx('sidebar-scrim', mobileOpen && 'is-open')} onClick={() => setMobileOpen(false)} aria-hidden="true" />
       <aside id="app-sidebar" className={cx('sidebar', mobileOpen && 'is-open')} aria-label="Primary navigation">
         <div className="sidebar-brand">
-          <a href="#/overview" className="brand-link" onClick={(e) => { e.preventDefault(); go(allowed[0]); }}>
+          <a href="#/overview" className="brand-link" onClick={(e) => { e.preventDefault(); go(fallbackSection); }}>
             <img src="/brand/open-ring-lockup-dark.svg" alt="Orbid" className="brand-logo" />
           </a>
           <button type="button" className="icon-btn sidebar-close" onClick={() => setMobileOpen(false)} aria-label="Close navigation">
@@ -202,10 +204,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             <Avatar name={displayName} tone="gold" />
             <div>
               <strong>{displayName}</strong>
-              <span>{ROLE_META[role].label}</span>
+              <span>{roleLabel}</span>
             </div>
           </div>
-          <p className="sidebar-note">{liveAuth ? 'Live admin session · role-scoped access' : 'Preview session · no data until backend wiring (BE-180)'}</p>
+          <p className="sidebar-note">Live admin session · role-scoped access</p>
         </div>
       </aside>
 
@@ -222,24 +224,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
 
           <div className="topbar-right">
-            <span className="preview-pill">{liveAuth ? 'Live admin session' : 'Backend not connected · preview session'}</span>
-            {!liveAuth && (
-            <label className="role-switch">
-              <span>Viewing as</span>
-              <div className="role-select-wrap">
-                <select
-                  value={role}
-                  onChange={(e) => switchRole(e.target.value as typeof role)}
-                  aria-label="Preview role"
-                >
-                  {ROLE_ORDER.map((key) => (
-                    <option key={key} value={key}>{ROLE_META[key].label}</option>
-                  ))}
-                </select>
-                <ChevronDown size={14} aria-hidden="true" />
-              </div>
-            </label>
-            )}
+            <span className="preview-pill">Live admin session</span>
             <div className="topbar-user">
               <Avatar name={displayName} tone="blue" />
               <div className="topbar-user-copy">
@@ -273,25 +258,19 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 export function DeniedState({ sectionKey }: { sectionKey: SectionKey }) {
-  const { role, navigate, liveAuth } = useApp();
+  const { allowedSections, navigate } = useApp();
   const meta = SECTION_META[sectionKey];
-  const fallback = ROLE_META[role].sections[0];
+  const fallback = allowedSections[0] ?? 'overview';
   return (
     <div className="denied">
       <div className="denied-mark" aria-hidden="true">403</div>
       <h1>{meta.label} is outside this role's scope</h1>
       <p>
-        {liveAuth
-          ? 'Your server-assigned roles do not include this section. Contact a Super Admin if you need access.'
-          : `${ROLE_META[role].label} can access ${ROLE_META[role].sections.map((key) => SECTION_META[key].short).join(', ')}. Sign in as another role in the preview selector, or return to an allowed workspace.`}
+        Your server-assigned roles do not include this section. Contact a Super Admin if you need access.
       </p>
       <div className="denied-actions">
         <Button variant="primary" onClick={() => navigate(fallback)}>Open {SECTION_META[fallback].short}</Button>
-        {!liveAuth && ROLE_META[role].sections.includes('overview') && (
-          <Button variant="secondary" onClick={() => navigate('overview')}>Overview</Button>
-        )}
       </div>
-      {!liveAuth && <p className="denied-note">Role preview is a design control only. Real authorization is enforced server-side in M2/M3. Admin accounts are listed in Settings.</p>}
     </div>
   );
 }

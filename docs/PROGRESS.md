@@ -236,8 +236,23 @@ Deferred M3 adapters (need definer admin RPCs/profile joins or are empty/403): v
 - Applied `20261225110000_admin_dashboard_read_and_chinese_rpc.sql` to `ldhhvbufltmstqxcsxpd` via Management API in 15 parts; `pg_proc` verified all 13 functions.
 - Live verification: all 13 anon-key calls returned HTTP 401; all 8 `admin_list_*` RPCs returned HTTP 200 `success=True` (`customers` 5, `vendor_applications` 12, `orders` 3, `wallet_transactions` 5); `forward_orbid_withdrawal` & `decide_chinese_withdrawal` passed role guard for `super_admin` (`Withdrawal not found.` on zero UUID) and denied non-admin (`Finance or Super Admin role required.` / `Chinese Team Manager or Super Admin role required.`); temporary test users deleted. Report: `docs/M6_REVIEW.md`.
 
-## 2026-12-25 — M8 Round 1 (final checklist reconciliation & local Git prep) submitted
+## 2026-12-25 — M8 Round 1 (final checklist reconciliation & local Git prep) accepted
 
 - Reconciled all checklist items `R01–R93` in `docs/ROADMAP.md` as verified/wired or explicitly deferred with reason; updated `AGENTS.md` checkpoint.
-- Initialized local Git repository in `C:\Users\DEVI\Desktop\Projects\orbid-dashboard` with `sendmetechnologies` local identity, verified `.gitignore` excludes `*.local`/`dist`/`node_modules`, and created initial commit with zero trailers or secrets.
-- `npm run typecheck` and `npm run build` exit 0. Report: `docs/M8_REVIEW.md`.
+- Initialized local Git repository in `C:\Users\DEVI\Desktop\Projects\orbid-dashboard` with `sendmetechnologies` local identity, verified `.gitignore` excludes `*.local`/`dist`/`node_modules`, and created initial commit `38ea16d` with zero trailers or secrets.
+
+## 2026-12-27 — M9 (Phase 1: real role-scoped auth, server guards & admin provisioning) accepted
+
+- Authored and applied `C:\Users\DEVI\Desktop\Projects\orbid\supabase\migrations\20261227120000_m9_role_scoped_admin_guards.sql` (23/23 parts OK) decoupling `orbid_profiles.is_admin = true` from scoped admin roles (`has_admin_role`), adding `is_orbid_any_admin()`, scoped domain RLS policies/RPC guards, and `banned_until` in `admin_list_role_assignments()`.
+- Created and deployed Edge Function `admin-manage-user` (v1, ACTIVE) for `BE-171` (`create`) and `BE-173` (`set_status` ban/unban), guarded by `getUser()` + `super_admin` check.
+- Live verification passed; `npm run typecheck` & `npm run build` exit 0. Report: `docs/M9_REVIEW.md`.
+
+## 2026-12-27 — M10 (Phase 2: connect all remaining dashboard features to live data) accepted
+
+- Authored and applied `C:\Users\DEVI\Desktop\Projects\orbid\supabase\migrations\20261227130000_m10_complete_admin_rpcs.sql` (35/35 parts OK) and wired all remaining read bundles (`readM10Bundles`), write methods (`write-client.ts`), and `BE-156` CSV export. Live verification passed (`27/27` anon HTTP 401, `super_admin` 200 `success=True`, out-of-scope `finance_admin` denied). Report: `docs/M10_REVIEW.md`.
+
+## 2026-12-28 — M11 (Phase 3: live role-by-role browser verification & final commit) submitted
+
+- Stripped UTF-8 BOM from `.env.local` (discovered when `vite` `loadEnv` skipped `VITE_SUPABASE_URL`) so `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` load cleanly in both `dev` and `build`.
+- Ran live Playwright browser matrix against `http://127.0.0.1:5176` connected to cloud `ldhhvbufltmstqxcsxpd`: unauthenticated redirect to `#/login` (no registration link), non-admin rejection (`This account does not have admin access.`), all 8 single roles (`super_admin` 55, `product_admin` 3, `vendor_admin` 4, `order_admin` 5, `finance_admin` 12, `support_admin` 8, `logistics_admin` 5, `chinese_manager` 3) + multi-role (`vendor_admin+chinese_manager` 7) with 403 `DeniedState` on out-of-scope routes, `0` `pageerror`s, `0` 401/403 console errors on allowed pages; cleaned up all 10 temporary users.
+- `npm run typecheck` & `npm run build` exit 0; committed locally on `master` (`sendmetechnologies`). Report: `docs/M11_REVIEW.md`.

@@ -1,5 +1,5 @@
 import { AppProvider, useApp } from './state/store';
-import { ROLE_META, type SectionKey } from './lib/types';
+import type { SectionKey } from './lib/types';
 import { AppShell, DeniedState } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
 import { OverviewPage, PlatformActivityPage } from './pages/OverviewPage';
@@ -84,13 +84,13 @@ function SectionView({ section }: { section: SectionKey }) {
 }
 
 function Root() {
-  const { signedIn, section, role } = useApp();
+  const { signedIn, section, allowedSections } = useApp();
 
   if (!signedIn || section === 'login') {
     return <LoginPage />;
   }
 
-  const allowed = ROLE_META[role].sections.includes(section);
+  const allowed = allowedSections.includes(section);
   return (
     <AppShell>
       {allowed ? <SectionView section={section} /> : <DeniedState sectionKey={section} />}

@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createLiveBackend, unavailableBackend, type BackendAdapter, type RefreshSlice } from '../lib/backend';
-import { readAdminLists, readAdminQueues, readCatalog, readSettingsAndAccounts, readSummaryWindow } from '../lib/backend/read-client';
+import { readAdminLists, readAdminQueues, readCatalog, readM10Bundles, readSettingsAndAccounts, readSummaryWindow } from '../lib/backend/read-client';
 import type { BackendResult, ExpectationId } from '../lib/backend/contracts';
 import { emptySnapshot } from '../lib/snapshot';
-import { isSupabaseConfigured, previewSessionEnabled } from '../lib/supabase';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { restoreSession, signInWithPassword, signOutRemote, type AdminSession } from '../lib/auth';
 import { ROLE_META, ROLE_ORDER, SECTION_META, type BackendSnapshot, type RoleKey, type SectionKey } from '../lib/types';
 
@@ -23,31 +23,18 @@ interface AppContextValue {
   signedIn: boolean;
   email: string;
   role: RoleKey;
+  roles: RoleKey[];
+  allowedSections: SectionKey[];
   displayName: string;
   section: RouteKey;
   navigate: (section: RouteKey) => void;
   signIn: (email: string, password: string) => Promise<SignInResult>;
   signOut: () => void;
-  switchRole: (role: RoleKey) => void;
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-const SESSION_KEY = 'orbid-admin-preview-session';
 const VALID_SECTIONS = new Set(Object.keys(SECTION_META));
-
-function readStoredSession(): { email: string; role: RoleKey } | null {
-  if (!previewSessionEnabled) return null;
-  try {
-    const raw = window.sessionStorage.getItem(SESSION_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as { email?: string; role?: RoleKey };
-    if (!parsed.email || !parsed.role || !ROLE_META[parsed.role]) return null;
-    return { email: parsed.email, role: parsed.role };
-  } catch {
-    return null;
-  }
-}
 
 function readHashRoute(): RouteKey {
   const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
@@ -56,38 +43,42 @@ function readHashRoute(): RouteKey {
   return 'login';
 }
 
-function firstAllowed(role: RoleKey): SectionKey {
-  return ROLE_META[role].sections[0];
+function firstAllowed(roles: RoleKey[]): SectionKey {
+  for (const r of roles) {
+    if (ROLE_META[r]?.sections.length) return ROLE_META[r].sections[0];
+  }
+  return 'overview';
 }
 
-function initialSection(session: { role: RoleKey } | null): RouteKey {
-  if (!session) return 'login';
-  const route = readHashRoute();
-  if (route !== 'login') return route;
-  return firstAllowed(session.role);
+function unionAllowedSections(roles: RoleKey[]): SectionKey[] {
+  const set = new Set<SectionKey>();
+  for (const r of roles) {
+    for (const s of ROLE_META[r]?.sections ?? []) set.add(s);
+  }
+  return [...set];
 }
 
-function roleFromSession(session: AdminSession): RoleKey {
-  if (session.roles.includes('super_admin')) return 'super_admin';
-  return session.roles[0] ?? 'support_admin';
+function primaryRole(roles: RoleKey[]): RoleKey {
+  if (roles.includes('super_admin')) return 'super_admin';
+  return roles[0] ?? 'support_admin';
 }
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const stored = useRef(readStoredSession());
   const [data, setData] = useState<BackendSnapshot>(() => emptySnapshot());
   const [liveAuth, setLiveAuth] = useState(false);
-  const [signedIn, setSignedIn] = useState<boolean>(() => Boolean(stored.current));
-  const [email, setEmail] = useState<string>(() => stored.current?.email ?? '');
-  const [role, setRole] = useState<RoleKey>(() => stored.current?.role ?? 'super_admin');
-  const [section, setSection] = useState<RouteKey>(() => initialSection(stored.current));
+  const [signedIn, setSignedIn] = useState(false);
+  const [email, setEmail] = useState('');
+  const [roles, setRoles] = useState<RoleKey[]>([]);
+  const [section, setSection] = useState<RouteKey>('login');
   const [toasts, setToasts] = useState<Toast[]>([]);
   const toastId = useRef(1);
   const signedInRef = useRef(signedIn);
-  const roleRef = useRef(role);
-  const liveRef = useRef(liveAuth);
+  const rolesRef = useRef(roles);
   signedInRef.current = signedIn;
-  roleRef.current = role;
-  liveRef.current = liveAuth;
+  rolesRef.current = roles;
+
+  const role = useMemo(() => primaryRole(roles), [roles]);
+  const allowedSections = useMemo(() => unionAllowedSections(roles), [roles]);
 
   const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -113,27 +104,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return result;
   }, [toast]);
 
-  const refreshSlice = useCallback(async (slice: RefreshSlice) => {
-    if (slice === 'catalog') {
-      const catalog = await readCatalog();
-      if (catalog) setData((prev) => ({ ...prev, ...catalog }));
-    } else if (slice === 'lists') {
-      const lists = await readAdminLists();
-      if (lists) setData((prev) => ({ ...prev, ...lists }));
-    } else if (slice === 'settings') {
-      const settings = await readSettingsAndAccounts();
-      if (settings) setData((prev) => ({ ...prev, ...settings }));
-    } else if (slice === 'queues') {
-      const queues = await readAdminQueues();
-      if (queues) setData((prev) => ({ ...prev, ...queues }));
-    }
-  }, []);
-
-  const activeBackend = useMemo<BackendAdapter>(
-    () => (liveAuth ? createLiveBackend(refreshSlice) : unavailableBackend),
-    [liveAuth, refreshSlice],
-  );
-
   const navigate = useCallback((next: RouteKey) => {
     setSection(next);
     const targetHash = next === 'login' ? '#/login' : `#/${next}`;
@@ -142,76 +112,68 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const persistPreviewSession = useCallback((nextEmail: string, nextRole: RoleKey) => {
-    if (!previewSessionEnabled) return;
-    try {
-      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify({ email: nextEmail, role: nextRole }));
-    } catch {
-      /* session storage may be blocked; preview continues in memory */
+  const refreshSlice = useCallback(async (slice: RefreshSlice) => {
+    const activeRoles = rolesRef.current;
+    if (slice === 'catalog') {
+      const catalog = await readCatalog(activeRoles);
+      if (catalog) setData((prev) => ({ ...prev, ...catalog }));
+    } else if (slice === 'lists') {
+      const lists = await readAdminLists(activeRoles);
+      if (lists) setData((prev) => ({ ...prev, ...lists }));
+    } else if (slice === 'settings') {
+      const settings = await readSettingsAndAccounts(activeRoles);
+      if (settings) setData((prev) => ({ ...prev, ...settings }));
+    } else if (slice === 'queues') {
+      const queues = await readAdminQueues(activeRoles);
+      if (queues) setData((prev) => ({ ...prev, ...queues }));
+    } else if (slice === 'm10') {
+      const bundles = await readM10Bundles(activeRoles);
+      if (bundles) setData((prev) => ({ ...prev, ...bundles }));
     }
   }, []);
 
+  const activeBackend = useMemo<BackendAdapter>(
+    () => (liveAuth ? createLiveBackend(refreshSlice) : unavailableBackend),
+    [liveAuth, refreshSlice],
+  );
+
   const applyLiveSession = useCallback((session: AdminSession) => {
-    const nextRole = roleFromSession(session);
+    const nextRoles = session.roles;
     setEmail(session.email);
-    setRole(nextRole);
+    setRoles(nextRoles);
     setLiveAuth(true);
     setSignedIn(true);
-    try { window.sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
-    navigate(firstAllowed(nextRole));
+    const hashRoute = readHashRoute();
+    const allowed = unionAllowedSections(nextRoles);
+    if (hashRoute !== 'login' && allowed.includes(hashRoute)) {
+      navigate(hashRoute);
+    } else {
+      navigate(firstAllowed(nextRoles));
+    }
   }, [navigate]);
 
   const signIn = useCallback(async (rawEmail: string, password: string): Promise<SignInResult> => {
     const nextEmail = rawEmail.trim().toLowerCase();
 
-    if (isSupabaseConfigured) {
-      const result = await signInWithPassword(nextEmail, password);
-      if (!result.ok) return { ok: false, error: result.error };
-      applyLiveSession(result.session);
-      return { ok: true };
+    if (!isSupabaseConfigured) {
+      return { ok: false, error: 'Auth is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.' };
     }
 
-    if (previewSessionEnabled) {
-      toast('Local preview session — real sign-in is wired in M2 (BE-001).', 'info');
-      const nextRole: RoleKey = 'super_admin';
-      setEmail(nextEmail);
-      setRole(nextRole);
-      setLiveAuth(false);
-      setSignedIn(true);
-      persistPreviewSession(nextEmail, nextRole);
-      navigate(firstAllowed(nextRole));
-      return { ok: true };
-    }
-
-    return { ok: false, error: 'Auth is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY, or enable the local preview session.' };
-  }, [applyLiveSession, attempt, navigate, persistPreviewSession, toast]);
+    const result = await signInWithPassword(nextEmail, password);
+    if (!result.ok) return { ok: false, error: result.error };
+    applyLiveSession(result.session);
+    return { ok: true };
+  }, [applyLiveSession]);
 
   const signOut = useCallback(async () => {
-    if (liveRef.current) {
-      await signOutRemote();
-    } else {
-      await attempt('Sign out', 'BE-002', () => unavailableBackend.auth.signOut());
-    }
-    try { window.sessionStorage.removeItem(SESSION_KEY); } catch { /* ignore */ }
+    await signOutRemote();
     setLiveAuth(false);
     setSignedIn(false);
     setEmail('');
+    setRoles([]);
     setData(emptySnapshot());
     navigate('login');
-  }, [attempt, navigate]);
-
-  const switchRole = useCallback((nextRole: RoleKey) => {
-    if (liveRef.current) {
-      toast('Role switching is disabled for live admin sessions; roles come from the server (BE-003/BE-004).', 'info');
-      return;
-    }
-    setRole(nextRole);
-    persistPreviewSession(email, nextRole);
-    if (section !== 'login' && !ROLE_META[nextRole].sections.includes(section as SectionKey)) {
-      navigate(firstAllowed(nextRole));
-    }
-    toast(`Previewing ${ROLE_META[nextRole].label} scope. Role enforcement is wired in M2 (BE-003/BE-004).`, 'info');
-  }, [email, navigate, persistPreviewSession, section, toast]);
+  }, [navigate]);
 
   useEffect(() => {
     const onHash = () => {
@@ -226,9 +188,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (route === 'login') {
-        const allowed = firstAllowed(roleRef.current);
-        setSection(allowed);
-        window.location.hash = `#/${allowed}`;
+        const fallback = firstAllowed(rolesRef.current);
+        setSection(fallback);
+        window.location.hash = `#/${fallback}`;
         return;
       }
       setSection(route);
@@ -238,11 +200,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (signedInRef.current) {
-      if (readHashRoute() === 'login') {
-        window.location.hash = `#/${firstAllowed(roleRef.current)}`;
-      }
-    } else if (window.location.hash && window.location.hash !== '#/login') {
+    if (!signedInRef.current && window.location.hash && window.location.hash !== '#/login') {
       window.location.hash = '#/login';
     }
   }, []);
@@ -257,19 +215,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => { cancelled = true; };
   }, [applyLiveSession]);
 
-  // M3 live read wiring: direct RLS tables + SECURITY DEFINER summary/settings RPCs.
-  // Returns null in local preview (no Supabase env) or when a source is
-  // unavailable; per-RPC try/catch ensures one denied/empty source never blanks others.
+  // Role-scoped live read wiring: each admin only fetches slices allowed by their active roles.
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || !liveAuth || roles.length === 0) return;
     let cancelled = false;
     const loadAll = async () => {
-      const [catalog, lists, summary, settings, queues] = await Promise.all([
-        readCatalog(),
-        readAdminLists(),
-        readSummaryWindow('month'),
-        readSettingsAndAccounts(),
-        readAdminQueues(),
+      const [catalog, lists, summary, settings, queues, bundles] = await Promise.all([
+        readCatalog(roles),
+        readAdminLists(roles),
+        readSummaryWindow('month', roles),
+        readSettingsAndAccounts(roles),
+        readAdminQueues(roles),
+        readM10Bundles(roles),
       ]);
       if (cancelled) return;
       setData((prev) => ({
@@ -279,11 +236,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...(summary ?? {}),
         ...(settings ?? {}),
         ...(queues ?? {}),
+        ...(bundles ?? {}),
       }));
     };
     void loadAll();
     return () => { cancelled = true; };
-  }, [signedIn, liveAuth]);
+  }, [signedIn, liveAuth, roles]);
 
   const displayName = useMemo(() => {
     if (email) return email.split('@')[0] || email;
@@ -302,13 +260,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     signedIn,
     email,
     role,
+    roles,
+    allowedSections,
     displayName,
     section,
     navigate,
     signIn,
     signOut,
-    switchRole,
-  }), [data, activeBackend, liveAuth, attempt, toast, toasts, dismissToast, signedIn, email, role, displayName, section, navigate, signIn, signOut, switchRole]);
+  }), [data, activeBackend, liveAuth, attempt, toast, toasts, dismissToast, signedIn, email, role, roles, allowedSections, displayName, section, navigate, signIn, signOut]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
