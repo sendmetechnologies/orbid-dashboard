@@ -474,6 +474,7 @@ export interface BackendAdapter {
     grantAdminRole(id: string, role: AdminAccount['role']): Promise<BackendResult<AdminAccount>>;
     updateAdminRole(id: string, role: AdminAccount['role'], previousRole?: AdminAccount['role']): Promise<BackendResult<AdminAccount>>;
     setAdminStatus(id: string, status: AdminAccount['status']): Promise<BackendResult<AdminAccount>>;
+    removeAdmin(id: string): Promise<BackendResult<null>>;
     permissionMatrix(): Promise<BackendResult<{ role: RoleKey; sections: SectionKey[] }[]>>;
     paymentSettings(): Promise<BackendResult<PaymentSettingsInput>>;
     updatePaymentSettings(input: PaymentSettingsInput): Promise<BackendResult<PaymentSettingsInput>>;

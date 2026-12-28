@@ -226,6 +226,7 @@ export const unavailableBackend: BackendAdapter = {
     grantAdminRole: (_id: string, _role: AdminAccount['role']) => ok<AdminAccount>('BE-172'),
     updateAdminRole: (_id: string, _role: AdminAccount['role'], _previousRole?: AdminAccount['role']) => ok<AdminAccount>('BE-172'),
     setAdminStatus: (_id: string, _status: AdminAccount['status']) => ok<AdminAccount>('BE-173'),
+    removeAdmin: (_id: string) => ok<null>('BE-173'),
     permissionMatrix: () => ok<{ role: RoleKey; sections: SectionKey[] }[]>('BE-174'),
     paymentSettings: () => ok<PaymentSettingsInput>('BE-175'),
     updatePaymentSettings: (_input: PaymentSettingsInput) => ok<PaymentSettingsInput>('BE-176'),

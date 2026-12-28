@@ -1214,6 +1214,27 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
         }
       },
 
+      async removeAdmin(id: string): Promise<BackendResult<null>> {
+        if (!supabase) return unavailableBackend.settings.removeAdmin(id);
+        try {
+          const { data, error } = await supabase.functions.invoke('admin-manage-user', {
+            body: {
+              action: 'remove_admin',
+              user_id: id,
+            },
+          });
+          if (error) return failLive('BE-173', await unwrapFunctionError(error, 'Failed to remove admin.'));
+          const payload = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+          if (payload.success === false) {
+            return failLive('BE-173', String(payload.error || 'Failed to remove admin.'));
+          }
+          await refresh('settings');
+          return { ok: true, data: null };
+        } catch (e) {
+          return failLive('BE-173', e instanceof Error ? e.message : 'Failed to remove admin.');
+        }
+      },
+
       async grantAdminRole(id: string, role: AdminAccount['role']): Promise<BackendResult<AdminAccount>> {
         const mappedRole = role === 'accountant' ? 'finance_admin' : role;
         const grantRes = await runRpc('BE-172', 'admin_set_role', {

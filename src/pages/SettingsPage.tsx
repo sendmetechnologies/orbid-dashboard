@@ -200,10 +200,11 @@ export function PoliciesPage() {
 }
 
 export function AdminAccountsPage() {
-  const { data, attempt, backend, toast, busyLabel } = useApp();
+  const { data, attempt, backend, toast, busyLabel, email: currentEmail } = useApp();
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminForm, setAdminForm] = useState({ name: '', email: '', role: 'product_admin' as AdminAccount['role'] });
   const [disableTarget, setDisableTarget] = useState<AdminAccount | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<AdminAccount | null>(null);
   const [grantTarget, setGrantTarget] = useState<AdminAccount | null>(null);
   const [grantRoleValue, setGrantRoleValue] = useState<AdminAccount['role']>('super_admin');
 
@@ -246,6 +247,13 @@ export function AdminAccountsPage() {
     const next: AdminAccount['status'] = target.status === 'active' ? 'disabled' : 'active';
     void attempt('Change admin status', 'BE-173', () => backend.settings.setAdminStatus(target.id, next));
     setDisableTarget(null);
+  };
+
+  const confirmRemoveAdmin = () => {
+    const target = removeTarget;
+    if (!target) return;
+    void attempt('Remove admin', 'BE-173', () => backend.settings.removeAdmin(target.id));
+    setRemoveTarget(null);
   };
 
   const resendInvite = (admin: AdminAccount) => {
@@ -304,6 +312,9 @@ export function AdminAccountsPage() {
                           <Button variant="ghost" size="sm" onClick={() => resendInvite(admin)} loading={Boolean(busyLabel)}>Resend invite</Button>
                         )}
                         <Button variant="ghost" size="sm" onClick={() => setDisableTarget(admin)}>{admin.status === 'active' ? 'Disable' : 'Enable'}</Button>
+                        {admin.email.toLowerCase() !== currentEmail.toLowerCase() && (
+                          <Button variant="danger" size="sm" onClick={() => setRemoveTarget(admin)} loading={Boolean(busyLabel)}>Remove</Button>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -353,6 +364,16 @@ export function AdminAccountsPage() {
           </Field>
         </form>
       </Modal>
+
+      <ConfirmModal
+        open={Boolean(removeTarget)}
+        title="Remove admin access?"
+        description={removeTarget ? `${removeTarget.name} (${removeTarget.email}) will have all admin roles revoked and will immediately lose access to the admin dashboard.` : ''}
+        confirmLabel="Remove admin"
+        tone="danger"
+        onConfirm={confirmRemoveAdmin}
+        onClose={() => setRemoveTarget(null)}
+      />
 
       <ConfirmModal
         open={Boolean(disableTarget)}
