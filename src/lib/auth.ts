@@ -1,4 +1,4 @@
-import { supabase } from './supabase';
+import { INITIAL_URL_HASH, INITIAL_URL_SEARCH, supabase } from './supabase';
 import type { RoleKey } from './types';
 
 export interface AdminSession {
@@ -25,8 +25,15 @@ const ADMIN_ROLES: RoleKey[] = [
 ];
 
 export function detectInviteOrRecoveryHash(): boolean {
+  const combined = `${INITIAL_URL_HASH}&${window.location.hash || ''}`;
+  return /(?:^|[#&?])type=(?:invite|recovery)(?:&|$)/.test(combined);
+}
+
+export function hasAuthCallbackParams(): boolean {
   const hash = window.location.hash || '';
-  return /(?:^|[#&?])type=(?:invite|recovery)(?:&|$)/.test(hash);
+  const search = window.location.search || '';
+  const combined = `${INITIAL_URL_HASH}&${INITIAL_URL_SEARCH}&${hash}&${search}`;
+  return /(?:^|[#&?])(?:access_token|refresh_token|code|type=(?:invite|recovery|magiclink))=/.test(combined);
 }
 
 function normalizeRoles(raw: unknown, isSuperAdmin: boolean): RoleKey[] {

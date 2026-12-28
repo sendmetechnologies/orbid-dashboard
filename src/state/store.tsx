@@ -4,7 +4,7 @@ import { readAdminLists, readAdminQueues, readCatalog, readM10Bundles, readSetti
 import type { BackendResult, ExpectationId } from '../lib/backend/contracts';
 import { emptySnapshot } from '../lib/snapshot';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { completeInvitePassword, detectInviteOrRecoveryHash, fetchAdminSession, restoreSession, signInWithPassword, signOutRemote, type AdminSession } from '../lib/auth';
+import { completeInvitePassword, detectInviteOrRecoveryHash, fetchAdminSession, hasAuthCallbackParams, restoreSession, signInWithPassword, signOutRemote, type AdminSession } from '../lib/auth';
 import { ROLE_META, ROLE_ORDER, SECTION_META, type BackendSnapshot, type RoleKey, type SectionKey } from '../lib/types';
 
 type Toast = { id: number; message: string; tone: 'info' | 'success' | 'warning' | 'danger' };
@@ -233,7 +233,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const onHash = () => {
       const route = readHashRoute();
       if (!signedInRef.current) {
-        if (detectInviteOrRecoveryHash()) return;
+        if (hasAuthCallbackParams()) return;
         if (route !== 'login') {
           setSection('login');
           window.location.hash = '#/login';
@@ -262,7 +262,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!signedInRef.current && window.location.hash && window.location.hash !== '#/login' && !detectInviteOrRecoveryHash()) {
+    if (!signedInRef.current && window.location.hash && window.location.hash !== '#/login' && !hasAuthCallbackParams()) {
       window.location.hash = '#/login';
     }
   }, []);
@@ -277,11 +277,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
     const sub = supabase?.auth.onAuthStateChange((event, authSession) => {
       if (cancelled || !authSession?.user) return;
-      if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && (detectInviteOrRecoveryHash() || Boolean(authSession.user.user_metadata?.invited_needs_password)))) {
-        const needsPwd = event === 'PASSWORD_RECOVERY' || detectInviteOrRecoveryHash() || Boolean(authSession.user.user_metadata?.invited_needs_password);
-        void fetchAdminSession(authSession.user.id, authSession.user.email ?? '', needsPwd).then((res) => {
-          if (!cancelled && res.ok) applyLiveSession(res.session);
-        });
+      if (
+        event === 'PASSWORD_RECOVERY'
+        || event === 'SIGNED_IN'
+        || event === 'INITIAL_SESSION'
+      ) {
+        const needsPwd =
+          event === 'PASSWORD_RECOVERY'
+          || detectInviteOrRecoveryHash()
+          || Boolean(authSession.user.user_metadata?.invited_needs_password);
+        if (!signedInRef.current || needsPwd) {
+          void fetchAdminSession(authSession.user.id, authSession.user.email ?? '', needsPwd).then((res) => {
+            if (!cancelled && res.ok) applyLiveSession(res.session);
+          });
+        }
       }
     });
 
