@@ -316,10 +316,14 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
         try {
           const { data, error } = await supabase.functions.invoke('admin-manage-user', {
             body: {
-              action: 'create',
+              action: 'create_seller',
               email: input.email.trim().toLowerCase(),
               full_name: input.owner.trim(),
-              role: 'vendor_admin',
+              storefront_name: input.name.trim(),
+              phone: input.phone.trim(),
+              state: input.state.trim(),
+              commission_pct: input.commissionPct,
+              is_chinese: input.isChinese,
             },
           });
           if (error) return failLive('BE-042', error.message);
@@ -392,8 +396,9 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
         id: string,
         docName: string,
         decision: 'approved' | 'rejected',
+        note?: string,
       ): Promise<BackendResult<VendorRecord>> {
-        if (!supabase) return unavailableBackend.vendors.decideDocument(id, docName, decision);
+        if (!supabase) return unavailableBackend.vendors.decideDocument(id, docName, decision, note);
         try {
           const { data: docs, error: lookupError } = await supabase
             .from('orbid_kyc_documents')
@@ -409,7 +414,7 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
           const res = await runRpc('BE-048', 'decide_orbid_kyc_document', {
             p_document_id: doc.id,
             p_decision: rpcDecision,
-            p_notes: null,
+            p_notes: note?.trim() || null,
           });
           if (!res.ok) return res;
           await refresh('lists');
@@ -420,27 +425,47 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
         }
       },
 
-      async approve(id: string): Promise<BackendResult<VendorRecord>> {
-        if (!supabase) return unavailableBackend.vendors.approve(id);
+      async approve(
+        id: string,
+        note?: string,
+        meta?: { applicationId?: string; sourceType?: VendorRecord['sourceType'] },
+      ): Promise<BackendResult<VendorRecord>> {
+        if (!supabase) return unavailableBackend.vendors.approve(id, note, meta);
         try {
-          const { data: apps, error: lookupError } = await supabase
-            .from('orbid_capability_applications')
-            .select('id')
-            .eq('user_id', id)
-            .order('submitted_at', { ascending: false })
-            .limit(1);
-          if (lookupError) return failLive('BE-049', lookupError.message);
-          const appId = (apps?.[0] as { id?: string } | undefined)?.id;
+          const cleanNote = note?.trim() || null;
+          if (meta?.sourceType === 'seller_verification') {
+            const res = await runRpc('BE-049', 'decide_seller_verification', {
+              p_seller_id: id,
+              p_decision: 'approved',
+              p_notes: cleanNote,
+            });
+            if (!res.ok) return res;
+            await refresh('lists');
+            await refresh('queues');
+            return { ok: true, data: { id } as VendorRecord };
+          }
+
+          let appId = meta?.applicationId;
+          if (!appId) {
+            const { data: apps, error: lookupError } = await supabase
+              .from('orbid_capability_applications')
+              .select('id')
+              .eq('user_id', id)
+              .order('submitted_at', { ascending: false })
+              .limit(1);
+            if (lookupError) return failLive('BE-049', lookupError.message);
+            appId = (apps?.[0] as { id?: string } | undefined)?.id;
+          }
           const res = appId
             ? await runRpc('BE-049', 'decide_orbid_capability_application', {
                 p_application_id: appId,
                 p_decision: 'approved',
-                p_notes: null,
+                p_notes: cleanNote,
               })
             : await runRpc('BE-049', 'decide_seller_verification', {
                 p_seller_id: id,
                 p_decision: 'approved',
-                p_notes: null,
+                p_notes: cleanNote,
               });
           if (!res.ok) return res;
           await refresh('lists');
@@ -451,27 +476,47 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
         }
       },
 
-      async reject(id: string, reason: string): Promise<BackendResult<VendorRecord>> {
-        if (!supabase) return unavailableBackend.vendors.reject(id, reason);
+      async reject(
+        id: string,
+        reason: string,
+        meta?: { applicationId?: string; sourceType?: VendorRecord['sourceType'] },
+      ): Promise<BackendResult<VendorRecord>> {
+        if (!supabase) return unavailableBackend.vendors.reject(id, reason, meta);
         try {
-          const { data: apps, error: lookupError } = await supabase
-            .from('orbid_capability_applications')
-            .select('id')
-            .eq('user_id', id)
-            .order('submitted_at', { ascending: false })
-            .limit(1);
-          if (lookupError) return failLive('BE-050', lookupError.message);
-          const appId = (apps?.[0] as { id?: string } | undefined)?.id;
+          const cleanReason = reason?.trim() || null;
+          if (meta?.sourceType === 'seller_verification') {
+            const res = await runRpc('BE-050', 'decide_seller_verification', {
+              p_seller_id: id,
+              p_decision: 'rejected',
+              p_notes: cleanReason,
+            });
+            if (!res.ok) return res;
+            await refresh('lists');
+            await refresh('queues');
+            return { ok: true, data: { id } as VendorRecord };
+          }
+
+          let appId = meta?.applicationId;
+          if (!appId) {
+            const { data: apps, error: lookupError } = await supabase
+              .from('orbid_capability_applications')
+              .select('id')
+              .eq('user_id', id)
+              .order('submitted_at', { ascending: false })
+              .limit(1);
+            if (lookupError) return failLive('BE-050', lookupError.message);
+            appId = (apps?.[0] as { id?: string } | undefined)?.id;
+          }
           const res = appId
             ? await runRpc('BE-050', 'decide_orbid_capability_application', {
                 p_application_id: appId,
                 p_decision: 'rejected',
-                p_notes: reason || null,
+                p_notes: cleanReason,
               })
             : await runRpc('BE-050', 'decide_seller_verification', {
                 p_seller_id: id,
                 p_decision: 'rejected',
-                p_notes: reason || null,
+                p_notes: cleanReason,
               });
           if (!res.ok) return res;
           await refresh('lists');

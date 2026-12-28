@@ -247,8 +247,20 @@ export interface CategoryRecord {
 }
 
 export type VendorStatus = 'active' | 'pending' | 'suspended' | 'rejected';
+export interface VendorDocRecord {
+  id?: string;
+  name: string;
+  status: 'approved' | 'pending' | 'missing' | 'rejected';
+  storagePath?: string;
+  originalFilename?: string;
+  reviewNotes?: string;
+}
 export interface VendorRecord {
   id: string;
+  queueKey?: string;
+  sourceType?: 'capability' | 'seller_verification' | 'kyc';
+  applicationId?: string;
+  capability?: string;
   name: string;
   owner: string;
   email: string;
@@ -257,7 +269,9 @@ export interface VendorRecord {
   state: string;
   status: VendorStatus;
   kycStatus: 'verified' | 'pending' | 'rejected';
-  docs: { name: string; status: 'approved' | 'pending' | 'missing' | 'rejected' }[];
+  docs: VendorDocRecord[];
+  supportingInfo?: Record<string, unknown>;
+  reviewNotes?: string;
   commissionPct: number;
   sales: number;
   orders: number;

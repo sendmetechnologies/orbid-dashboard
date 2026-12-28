@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { Check, Eye, Pencil, Plus, ShieldAlert, UserCheck, X } from 'lucide-react';
+import { Check, ExternalLink, Eye, Pencil, Plus, ShieldAlert, UserCheck, X } from 'lucide-react';
 import { useApp } from '../state/store';
+import { createKycSignedUrl } from '../lib/backend/read-client';
 import { navigateWithParams, useHashParam } from '../lib/hash';
 import type { VendorRecord } from '../lib/types';
 import {
@@ -43,6 +44,7 @@ function VendorsView({ view }: { view: View }) {
   const [registerOpen, setRegisterOpen] = useState(false);
   const [suspendTarget, setSuspendTarget] = useState<VendorRecord | null>(null);
   const [complaintNotes, setComplaintNotes] = useState<Record<string, string>>({});
+  const [reviewNotes, setReviewNotes] = useState<Record<string, string>>({});
   const [form, setForm] = useState<VendorForm>({
     name: '', owner: '', email: '', phone: '', category: 'Electronics', state: '', commissionPct: '8', isChinese: false,
   });
@@ -64,11 +66,19 @@ function VendorsView({ view }: { view: View }) {
     };
   }), [data.vendors, perfById]);
 
-  const filtered = useMemo(() => enrichedVendors.filter((v) => {
+  const directoryVendors = useMemo(() => {
+    const byUser = new Map<string, VendorRecord>();
+    for (const v of enrichedVendors) {
+      if (!byUser.has(v.id)) byUser.set(v.id, v);
+    }
+    return [...byUser.values()];
+  }, [enrichedVendors]);
+
+  const filtered = useMemo(() => directoryVendors.filter((v) => {
     const q = query.trim().toLowerCase();
     const matchesQuery = !q || [v.name, v.owner, v.email, v.id, v.state].some((x) => x.toLowerCase().includes(q));
     return matchesQuery && (statusFilter === 'all' || v.status === statusFilter);
-  }), [enrichedVendors, query, statusFilter]);
+  }), [directoryVendors, query, statusFilter]);
 
   const pending = data.vendors.filter((v) => v.status === 'pending');
   const active = data.vendors.filter((v) => v.status === 'active');
@@ -99,14 +109,15 @@ function VendorsView({ view }: { view: View }) {
     setEditTarget(null);
   };
 
-  const toggleSuspend = () => {
+  const toggleSuspend = async () => {
     if (!suspendTarget) return;
     const reactivating = suspendTarget.status === 'suspended';
-    void attempt(
+    await attempt(
       reactivating ? 'Reactivate vendor' : 'Suspend vendor',
       reactivating ? 'BE-046' : 'BE-045',
       () => (reactivating ? backend.vendors.reactivate(suspendTarget.id) : backend.vendors.suspend(suspendTarget.id)),
     );
+    setSuspendTarget(null);
   };
 
   const registerVendor = async (e: React.FormEvent) => {
@@ -128,16 +139,36 @@ function VendorsView({ view }: { view: View }) {
     setRegisterOpen(false);
   };
 
+  const queueKeyFor = (v: VendorRecord) => v.queueKey ?? v.id;
+
   const approveVendor = (vendor: VendorRecord) => {
-    void attempt('Approve vendor', 'BE-049', () => backend.vendors.approve(vendor.id));
+    const note = reviewNotes[queueKeyFor(vendor)]?.trim() || undefined;
+    void attempt('Approve vendor', 'BE-049', () => backend.vendors.approve(vendor.id, note, {
+      applicationId: vendor.applicationId,
+      sourceType: vendor.sourceType,
+    }));
   };
 
   const rejectVendor = (vendor: VendorRecord) => {
-    void attempt('Reject vendor application', 'BE-050', () => backend.vendors.reject(vendor.id, 'Application rejected'));
+    const note = reviewNotes[queueKeyFor(vendor)]?.trim() || 'Application rejected';
+    void attempt('Reject vendor application', 'BE-050', () => backend.vendors.reject(vendor.id, note, {
+      applicationId: vendor.applicationId,
+      sourceType: vendor.sourceType,
+    }));
   };
 
   const setDocStatus = (vendor: VendorRecord, docName: string, next: 'approved' | 'rejected') => {
-    void attempt(next === 'approved' ? 'Verify document' : 'Reject document', 'BE-048', () => backend.vendors.decideDocument(vendor.id, docName, next));
+    const note = reviewNotes[queueKeyFor(vendor)]?.trim() || undefined;
+    void attempt(next === 'approved' ? 'Verify document' : 'Reject document', 'BE-048', () => backend.vendors.decideDocument(vendor.id, docName, next, note));
+  };
+
+  const openDocument = async (storagePath: string) => {
+    const res = await createKycSignedUrl(storagePath);
+    if ('error' in res) {
+      toast(`Cannot open document: ${res.error}`, 'danger');
+      return;
+    }
+    window.open(res.url, '_blank', 'noopener,noreferrer');
   };
 
   const resolveComplaint = (id: string, status: 'investigating' | 'resolved') => {
@@ -271,48 +302,78 @@ function VendorsView({ view }: { view: View }) {
 
       {view === 'verification' && (
         <div className="stack">
-          {pending.length ? pending.map((vendor) => (
+          {pending.length ? pending.map((vendor) => {
+            const qKey = queueKeyFor(vendor);
+            const cap = vendor.capability ?? vendor.category;
+            const typeLabel = vendor.isChinese
+              ? `Chinese ${cap}`
+              : cap === 'Drop'
+                ? 'Dropshipper application'
+                : cap === 'Aff'
+                  ? 'Affiliate application'
+                  : cap === 'Sell'
+                    ? 'Seller application'
+                    : cap;
+            const infoEntries = Object.entries(vendor.supportingInfo ?? {}).filter(([, val]) => val !== null && val !== undefined && String(val).trim() !== '');
+            return (
             <Panel
-              key={vendor.id}
+              key={qKey}
               title={vendor.name}
               subtitle={`${vendor.owner} · ${vendor.email} · registered ${vendor.registeredAt}`}
-              actions={<Badge tone="warning">{vendor.isChinese ? 'Chinese seller' : 'Seller application'}</Badge>}
+              actions={<Badge tone="warning">{typeLabel}</Badge>}
             >
               <div className="verify-grid">
                 <div>
                   <h3 className="subhead">Documents</h3>
                   <ul className="doc-list">
-                    {vendor.docs.map((doc) => (
-                      <li key={doc.name}>
+                    {vendor.docs.length > 0 ? vendor.docs.map((doc) => (
+                      <li key={doc.id ?? `${doc.name}-${doc.storagePath ?? ''}`}>
                         <div>
                           <strong>{doc.name}</strong>
+                          {doc.originalFilename && <span className="muted block">{doc.originalFilename}</span>}
                           <Badge tone={doc.status === 'approved' ? 'success' : doc.status === 'pending' ? 'warning' : doc.status === 'missing' ? 'neutral' : 'danger'} dot>{doc.status}</Badge>
                         </div>
                         <div className="row-actions">
-                          {doc.status !== 'approved' && <Button variant="primary" size="sm" onClick={() => setDocStatus(vendor, doc.name, 'approved')}>Verify</Button>}
-                          {doc.status !== 'rejected' && <Button variant="ghost" size="sm" onClick={() => setDocStatus(vendor, doc.name, 'rejected')}>Reject</Button>}
+                          {doc.storagePath && (
+                            <Button variant="secondary" size="sm" icon={<ExternalLink size={13} />} onClick={() => void openDocument(doc.storagePath!)}>
+                              View document
+                            </Button>
+                          )}
+                          {vendor.sourceType !== 'seller_verification' && doc.status !== 'approved' && <Button variant="primary" size="sm" onClick={() => setDocStatus(vendor, doc.name, 'approved')}>Verify</Button>}
+                          {vendor.sourceType !== 'seller_verification' && doc.status !== 'rejected' && <Button variant="ghost" size="sm" onClick={() => setDocStatus(vendor, doc.name, 'rejected')}>Reject</Button>}
                         </div>
                       </li>
-                    ))}
+                    )) : <li className="muted">No KYC documents uploaded yet.</li>}
                   </ul>
                 </div>
                 <div className="verify-side">
-                  <h3 className="subhead">Seller check</h3>
+                  <h3 className="subhead">Submitted details</h3>
                   <dl className="meta-list">
-                    <div><dt>Category</dt><dd>{vendor.category}</dd></div>
+                    <div><dt>Account type</dt><dd>{typeLabel}</dd></div>
                     <div><dt>Location</dt><dd>{vendor.state}</dd></div>
+                    <div><dt>Phone</dt><dd>{vendor.phone}</dd></div>
                     <div><dt>Commission</dt><dd>{vendor.commissionPct}%</dd></div>
                     <div><dt>KYC state</dt><dd><Badge tone={vendor.kycStatus === 'verified' ? 'success' : 'warning'}>{vendor.kycStatus}</Badge></dd></div>
+                    {infoEntries.map(([k, val]) => (
+                      <div key={k}><dt>{k.replace(/_/g, ' ')}</dt><dd>{typeof val === 'object' ? JSON.stringify(val) : String(val)}</dd></div>
+                    ))}
                   </dl>
+                  <Field label="Review note (optional)" htmlFor={`rev-note-${qKey}`}>
+                    <TextInput
+                      id={`rev-note-${qKey}`}
+                      value={reviewNotes[qKey] ?? ''}
+                      onChange={(e) => setReviewNotes({ ...reviewNotes, [qKey]: e.target.value })}
+                      placeholder="Add optional approval or rejection note"
+                    />
+                  </Field>
                   <div className="verify-actions">
-                    <Button variant="primary" icon={<UserCheck size={15} />} onClick={() => approveVendor(vendor)}>Approve vendor</Button>
+                    <Button variant="primary" icon={<UserCheck size={15} />} onClick={() => approveVendor(vendor)}>Approve application</Button>
                     <Button variant="ghost" icon={<X size={15} />} onClick={() => rejectVendor(vendor)}>Reject application</Button>
                   </div>
-                  <p className="panel-note">Document decisions route through BE-048 and approval through BE-049 (see docs/BACKEND_EXPECTATIONS.md) — nothing changes until the backend is connected.</p>
                 </div>
               </div>
             </Panel>
-          )) : <Panel><EmptyState title="No pending vendor applications" description="Seller registrations waiting for verification load through BE-047 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected." /></Panel>}
+          ); }) : <Panel><EmptyState title="No pending vendor applications" description="Seller, dropshipper, affiliate and KYC submissions waiting for verification load through BE-047." /></Panel>}
         </div>
       )}
 

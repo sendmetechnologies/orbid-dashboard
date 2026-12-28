@@ -356,9 +356,9 @@ export interface BackendAdapter {
     suspend(id: string): Promise<BackendResult<VendorRecord>>;
     reactivate(id: string): Promise<BackendResult<VendorRecord>>;
     verificationQueue(): Promise<BackendResult<VendorRecord[]>>;
-    decideDocument(id: string, docName: string, decision: 'approved' | 'rejected'): Promise<BackendResult<VendorRecord>>;
-    approve(id: string): Promise<BackendResult<VendorRecord>>;
-    reject(id: string, reason: string): Promise<BackendResult<VendorRecord>>;
+    decideDocument(id: string, docName: string, decision: 'approved' | 'rejected', note?: string): Promise<BackendResult<VendorRecord>>;
+    approve(id: string, note?: string, meta?: { applicationId?: string; sourceType?: VendorRecord['sourceType'] }): Promise<BackendResult<VendorRecord>>;
+    reject(id: string, reason: string, meta?: { applicationId?: string; sourceType?: VendorRecord['sourceType'] }): Promise<BackendResult<VendorRecord>>;
     products(id: string): Promise<BackendResult<ProductRecord[]>>;
     complaints(): Promise<BackendResult<VendorComplaint[]>>;
     updateComplaint(id: string, status: 'open' | 'investigating' | 'resolved', note?: string): Promise<BackendResult<null>>;

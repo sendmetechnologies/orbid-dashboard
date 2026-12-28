@@ -40,6 +40,7 @@ import type {
   SiteSettings,
   SupportTicket,
   VendorComplaint,
+  VendorDocRecord,
   VendorRecord,
   WithdrawalRecord,
 } from '../types';
@@ -69,10 +70,10 @@ const strArr = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => String
 
 function normalizeProductStatus(raw: string): ProductStatus {
   const s = (raw || '').toLowerCase().trim();
-  if (s === 'active') return 'live';
+  if (s === 'active' || s === 'live') return 'live';
   if (s.includes('pend')) return 'pending';
-  if (s.includes('reject')) return 'rejected';
-  if (s.includes('remov') || s.includes('suspend')) return 'removed';
+  if (s.includes('reject') || s === 'paused') return 'rejected';
+  if (s.includes('remov') || s.includes('suspend') || s === 'archived') return 'removed';
   if (s.includes('draft')) return 'draft';
   if (['live', 'pending', 'rejected', 'removed', 'draft'].includes(s)) return s as ProductStatus;
   return 'draft';
@@ -153,9 +154,9 @@ function normPayStatus(raw: string): PaymentRecord['status'] {
 
 function normWithdrawalStatus(raw: string): WithdrawalRecord['status'] {
   const s = (raw || '').toLowerCase();
-  if (s.includes('paid')) return 'paid';
-  if (s.includes('approv')) return 'approved';
-  if (s.includes('reject') || s.includes('cancel')) return 'rejected';
+  if (s === 'successful' || s.includes('paid')) return 'paid';
+  if (s === 'processing' || s.includes('approv')) return 'approved';
+  if (s.includes('reject') || s.includes('cancel') || s === 'failed') return 'rejected';
   if (s.includes('forward')) return 'forwarded';
   return 'submitted';
 }
@@ -183,12 +184,13 @@ export function mapPayment(r: OrbidRow): PaymentRecord {
 
 export function mapWithdrawal(r: OrbidRow): WithdrawalRecord {
   const bankId = str(r.bank_account_id);
+  const country = str(r.country).toLowerCase().trim();
   return {
     id: str(r.id),
     reference: str(r.reference),
-    vendor: '—',
+    vendor: str(r.vendor_name) || '—',
     vendorId: str(r.user_id),
-    isChinese: false,
+    isChinese: country === 'china' || country === 'cn',
     amount: num(r.amount),
     bank: bankId ? `Bank • ${bankId.slice(0, 8)}` : '—',
     status: normWithdrawalStatus(str(r.status)),
@@ -264,6 +266,28 @@ function normKycStatus(appStatus: string, docs: DocStatus[]): VendorRecord['kycS
 
 interface QueueRow extends OrbidRow {}
 
+export async function createKycSignedUrl(storagePath: string): Promise<{ url: string } | { error: string }> {
+  if (!supabase) return { error: 'Backend is not connected.' };
+  const cleanPath = storagePath.trim();
+  if (!cleanPath) return { error: 'Document path is missing.' };
+  const { data, error } = await supabase.storage.from('kyc-documents').createSignedUrl(cleanPath, 120);
+  if (error || !data?.signedUrl) {
+    return { error: error?.message ?? 'Unable to generate signed document URL.' };
+  }
+  return { url: data.signedUrl };
+}
+
+function mapDocRecord(d: OrbidRow): VendorDocRecord {
+  return {
+    id: d.id ? str(d.id) : undefined,
+    name: str(d.doc_type),
+    status: normDocStatus(str(d.status)),
+    storagePath: d.storage_path ? str(d.storage_path) : undefined,
+    originalFilename: d.original_filename ? str(d.original_filename) : undefined,
+    reviewNotes: d.review_notes ? str(d.review_notes) : undefined,
+  };
+}
+
 function buildVendorQueue(kyc: QueueRow[], apps: QueueRow[]): VendorRecord[] {
   const byUser = new Map<string, { docs: QueueRow[]; apps: QueueRow[] }>();
   const ensure = (uid: string) => {
@@ -282,6 +306,10 @@ function buildVendorQueue(kyc: QueueRow[], apps: QueueRow[]): VendorRecord[] {
     const created = str(latestApp?.submitted_at ?? latestApp?.created_at ?? g.docs[0]?.created_at);
     out.push({
       id: uid,
+      queueKey: latestApp ? `app:${str(latestApp.id)}` : `kyc:${uid}`,
+      sourceType: latestApp ? 'capability' : 'kyc',
+      applicationId: latestApp ? str(latestApp.id) : undefined,
+      capability: latestApp ? str(latestApp.capability) : 'KYC Documents',
       name: '—',
       owner: '—',
       email: '—',
@@ -290,7 +318,7 @@ function buildVendorQueue(kyc: QueueRow[], apps: QueueRow[]): VendorRecord[] {
       state: '—',
       status: normVendorQueueStatus(appStatus, docStatuses),
       kycStatus: normKycStatus(appStatus, docStatuses),
-      docs: g.docs.map((d) => ({ name: str(d.doc_type), status: normDocStatus(str(d.status)) })),
+      docs: g.docs.map(mapDocRecord),
       commissionPct: 0,
       sales: 0,
       orders: 0,
@@ -341,7 +369,14 @@ export async function readAdminLists(roles?: RoleKey[]): Promise<Partial<Backend
     tasks.push(load('orbid_payments', 'payments', mapPayment));
   }
   if (!roles || hasAnyRole(roles, ['finance_admin', 'chinese_manager'])) {
-    tasks.push(load('orbid_withdrawals', 'withdrawals', mapWithdrawal));
+    tasks.push((async () => {
+      const rpcRes = await safeRpc<OrbidRow>('admin_list_withdrawals', { p_limit: 100, p_offset: 0 });
+      if (rpcRes && rpcRes.success !== false && Array.isArray(rpcRes.rows)) {
+        out.withdrawals = (rpcRes.rows as OrbidRow[]).map(mapWithdrawal);
+      } else {
+        await load('orbid_withdrawals', 'withdrawals', mapWithdrawal);
+      }
+    })());
   }
   if (!roles || hasAnyRole(roles, ['logistics_admin'])) {
     tasks.push(load('orbid_deliveries', 'deliveries', mapDelivery));
@@ -782,29 +817,42 @@ export async function readAdminQueues(roles?: RoleKey[]): Promise<Partial<Backen
       arr.push(d);
       docsByUser.set(uid, arr);
     }
-    const appsByUser = new Map<string, OrbidRow>();
-    for (const a of vendorRes.applications as OrbidRow[]) {
-      const uid = str(a.user_id);
-      if (!appsByUser.has(uid)) appsByUser.set(uid, a);
-    }
+
+    const coveredUsers = new Set<string>();
     const vendors: VendorRecord[] = [];
-    for (const [uid, app] of appsByUser) {
+
+    // 1. Every capability application (Sell, Drop, Aff, etc.) — not collapsed to 1 per user
+    for (const app of vendorRes.applications as OrbidRow[]) {
+      const uid = str(app.user_id);
+      coveredUsers.add(uid);
       const userDocs = docsByUser.get(uid) ?? [];
       const docStatuses = userDocs.map((d) => normDocStatus(str(d.status)));
       const appStatus = str(app.status);
+      const acctStatus = str(app.account_status).toLowerCase();
+      const sfStatus = str(app.storefront_status).toLowerCase();
+      const isSuspended = acctStatus === 'suspended' || sfStatus === 'paused';
       const country = str(app.country).toLowerCase();
+      const info = app.supporting_info && typeof app.supporting_info === 'object'
+        ? (app.supporting_info as Record<string, unknown>)
+        : undefined;
       vendors.push({
         id: uid,
+        queueKey: `app:${str(app.id)}`,
+        sourceType: 'capability',
+        applicationId: str(app.id),
+        capability: str(app.capability) || 'Sell',
         name: str(app.store_name) || '—',
         owner: str(app.full_name) || '—',
         email: str(app.email) || '—',
         phone: str(app.phone) || '—',
         category: str(app.capability) || '—',
         state: str(app.state) || '—',
-        status: normVendorQueueStatus(appStatus, docStatuses),
+        status: isSuspended ? 'suspended' : normVendorQueueStatus(appStatus, docStatuses),
         kycStatus: normKycStatus(appStatus, docStatuses),
-        docs: userDocs.map((d) => ({ name: str(d.doc_type), status: normDocStatus(str(d.status)) })),
-        commissionPct: 0,
+        docs: userDocs.map(mapDocRecord),
+        supportingInfo: info,
+        reviewNotes: app.review_notes ? str(app.review_notes) : undefined,
+        commissionPct: num(app.commission_pct),
         sales: 0,
         orders: 0,
         rating: 0,
@@ -812,6 +860,93 @@ export async function readAdminQueues(roles?: RoleKey[]): Promise<Partial<Backen
         registeredAt: str(app.submitted_at) ? str(app.submitted_at).slice(0, 10) : '—',
       });
     }
+
+    // 2. Seller verification submissions (orbid_seller_verifications)
+    const verifsList = Array.isArray(vendorRes.seller_verifications) ? (vendorRes.seller_verifications as OrbidRow[]) : [];
+    for (const sv of verifsList) {
+      const uid = str(sv.seller_id);
+      coveredUsers.add(uid);
+      const userDocs = docsByUser.get(uid) ?? [];
+      const docPaths = strArr(sv.document_paths);
+      const pathDocs: VendorDocRecord[] = docPaths.map((path, idx) => ({
+        name: `Verification doc ${idx + 1}`,
+        status: sv.status === 'approved' ? 'approved' : sv.status === 'rejected' ? 'rejected' : 'pending',
+        storagePath: path,
+        originalFilename: path.split('/').pop() || path,
+      }));
+      const mergedDocs = [...userDocs.map(mapDocRecord), ...pathDocs];
+      const docStatuses = mergedDocs.map((d) => d.status);
+      const svStatus = str(sv.status).toLowerCase();
+      const acctStatus = str(sv.account_status).toLowerCase();
+      const sfStatus = str(sv.storefront_status).toLowerCase();
+      const isSuspended = acctStatus === 'suspended' || sfStatus === 'paused';
+      const mappedStatus: VendorRecord['status'] = isSuspended
+        ? 'suspended'
+        : svStatus === 'approved'
+          ? 'active'
+          : svStatus === 'rejected' || svStatus === 'revoked'
+            ? 'rejected'
+            : 'pending';
+      const country = str(sv.country).toLowerCase();
+      vendors.push({
+        id: uid,
+        queueKey: `sv:${str(sv.id)}`,
+        sourceType: 'seller_verification',
+        applicationId: str(sv.id),
+        capability: 'Seller Verification',
+        name: str(sv.business_name) || str(sv.store_name) || '—',
+        owner: str(sv.full_name) || '—',
+        email: str(sv.email) || '—',
+        phone: str(sv.phone) || '—',
+        category: 'Seller Verification',
+        state: str(sv.state) || '—',
+        status: mappedStatus,
+        kycStatus: svStatus === 'approved' ? 'verified' : svStatus === 'rejected' ? 'rejected' : normKycStatus(svStatus, docStatuses),
+        docs: mergedDocs,
+        supportingInfo: {
+          business_name: sv.business_name ?? undefined,
+          business_registration: sv.business_registration ?? undefined,
+          address: sv.address ?? undefined,
+          phone: sv.phone ?? undefined,
+          email: sv.email ?? undefined,
+        },
+        reviewNotes: sv.review_notes ? str(sv.review_notes) : undefined,
+        commissionPct: num(sv.commission_pct),
+        sales: 0,
+        orders: 0,
+        rating: 0,
+        isChinese: country === 'cn' || country === 'china',
+        registeredAt: str(sv.submitted_at) ? str(sv.submitted_at).slice(0, 10) : '—',
+      });
+    }
+
+    // 3. Standalone KYC document submissions (users without capability app or seller verification)
+    for (const [uid, userDocs] of docsByUser) {
+      if (coveredUsers.has(uid) || userDocs.length === 0) continue;
+      const docStatuses = userDocs.map((d) => normDocStatus(str(d.status)));
+      vendors.push({
+        id: uid,
+        queueKey: `kyc:${uid}`,
+        sourceType: 'kyc',
+        capability: 'KYC Documents',
+        name: `User ${uid.slice(0, 8)}`,
+        owner: '—',
+        email: '—',
+        phone: '—',
+        category: 'KYC Documents',
+        state: '—',
+        status: docStatuses.includes('rejected') ? 'rejected' : docStatuses.every((s) => s === 'approved') ? 'active' : 'pending',
+        kycStatus: docStatuses.includes('rejected') ? 'rejected' : docStatuses.every((s) => s === 'approved') ? 'verified' : 'pending',
+        docs: userDocs.map(mapDocRecord),
+        commissionPct: 0,
+        sales: 0,
+        orders: 0,
+        rating: 0,
+        isChinese: false,
+        registeredAt: str(userDocs[0]?.created_at) ? str(userDocs[0].created_at).slice(0, 10) : '—',
+      });
+    }
+
     out.vendors = vendors;
   }
 

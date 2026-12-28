@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Check, Download, FileText, Landmark, Send } from 'lucide-react';
+import { ArrowRight, Check, Download, FileText, Landmark, Send, X } from 'lucide-react';
 import { useApp } from '../state/store';
 import type { PaymentRecord, RefundRecord, WithdrawalRecord } from '../lib/types';
 import {
@@ -293,10 +293,20 @@ function FinanceView({ view }: { view: View }) {
                       </td>
                       <td>
                         <div className="row-actions">
-                          {withdrawal.status === 'submitted' && (
-                            <Button variant="primary" size="sm" icon={withdrawal.isChinese ? <ArrowRight size={14} /> : <Check size={14} />} onClick={() => processWithdrawal(withdrawal)}>
-                              {withdrawal.isChinese ? 'Process & forward' : 'Review'}
+                          {withdrawal.status === 'submitted' && withdrawal.isChinese && (
+                            <Button variant="primary" size="sm" icon={<ArrowRight size={14} />} onClick={() => processWithdrawal(withdrawal)}>
+                              Process &amp; forward
                             </Button>
+                          )}
+                          {withdrawal.status === 'submitted' && !withdrawal.isChinese && (
+                            <>
+                              <Button variant="primary" size="sm" icon={<Check size={14} />} onClick={() => processWithdrawal(withdrawal)}>
+                                Approve
+                              </Button>
+                              <Button variant="danger" size="sm" icon={<X size={14} />} onClick={() => { setWithdrawTarget({ item: withdrawal, action: 'reject' }); setWithdrawNote(''); }}>
+                                Reject
+                              </Button>
+                            </>
                           )}
                           {withdrawal.status === 'forwarded' && !withdrawal.isChinese && (
                             <span className="muted">Awaiting manager</span>
