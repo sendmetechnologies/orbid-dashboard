@@ -81,10 +81,10 @@ function CustomersView({ view }: { view: View }) {
       {view === 'directory' && (
         <>
           <div className="stat-row">
-            <StatCard label="Active customers" value={hasCustomers ? active.toLocaleString() : '—'} detail={hasCustomers ? `${data.customers.length} records loaded` : 'Pending backend — BE-060'} tone="success" />
-            <StatCard label="Suspended accounts" value={hasCustomers ? suspended.toLocaleString() : '—'} detail={hasCustomers ? 'Blocked from buying and disputes' : 'Pending backend — BE-060'} tone="danger" />
-            <StatCard label="Open support tickets" value={hasTickets ? openTickets.toLocaleString() : '—'} detail={hasTickets ? `${data.supportTickets.length} tickets total` : 'Pending backend — BE-065'} tone="warning" />
-            <StatCard label="Average lifetime spend" value={formatNaira(hasCustomers ? data.customers.reduce((s, c) => s + c.spend, 0) / data.customers.length : null)} detail={hasCustomers ? 'Across loaded customers' : 'Pending backend — BE-061'} tone="accent" />
+            <StatCard label="Active customers" value={hasCustomers ? active.toLocaleString() : '—'} detail={hasCustomers ? `${data.customers.length} records loaded` : 'No customer records'} tone="success" />
+            <StatCard label="Suspended accounts" value={hasCustomers ? suspended.toLocaleString() : '—'} detail={hasCustomers ? 'Blocked from buying and disputes' : 'No suspended accounts'} tone="danger" />
+            <StatCard label="Open support tickets" value={hasTickets ? openTickets.toLocaleString() : '—'} detail={hasTickets ? `${data.supportTickets.length} tickets total` : 'No open tickets'} tone="warning" />
+            <StatCard label="Average lifetime spend" value={formatNaira(hasCustomers ? data.customers.reduce((s, c) => s + c.spend, 0) / data.customers.length : null)} detail={hasCustomers ? 'Across loaded customers' : 'No spend recorded'} tone="accent" />
           </div>
 
           <Panel flush>
@@ -126,7 +126,7 @@ function CustomersView({ view }: { view: View }) {
                   </tbody>
                 </table>
               </div>
-            ) : <EmptyState title="No customers match" description={hasCustomers ? 'Change the search term to see customer records.' : 'No customer records yet — the directory loads through BE-060 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected.'} />}
+            ) : <EmptyState title="No customers match" description={hasCustomers ? 'Change the search term to see customer records.' : 'No customer records found.'} />}
           </Panel>
         </>
       )}
@@ -157,7 +157,7 @@ function CustomersView({ view }: { view: View }) {
               </div>
             </Panel>
           )) : (
-            <Panel><EmptyState title="No support tickets yet" description="Customer support tickets load through BE-065 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected; responses route to BE-067 and status changes to BE-068." /></Panel>
+            <Panel><EmptyState title="No support tickets yet" description="Customer support tickets and responses will appear here." /></Panel>
           )}
         </div>
       )}
@@ -184,7 +184,7 @@ function CustomersView({ view }: { view: View }) {
               </table>
             </div>
           ) : (
-            <EmptyState title="No customer activity yet" description="Customer activity loads through BE-062 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected." />
+            <EmptyState title="No customer activity yet" description="Recent customer activity events will appear here." />
           )}
         </Panel>
       )}
@@ -277,7 +277,7 @@ export function CustomerProfilesPage() {
         <Panel flush>
           <EmptyState
             title="No customer records yet"
-            description={`No customer records yet — BE-060/BE-061 (see docs/BACKEND_EXPECTATIONS.md)${selectedId ? `. The record requested by ?id=${selectedId} is unavailable pending BE-061.` : ' once the backend is connected.'}`}
+            description={selectedId ? `Customer record ${selectedId} could not be found.` : 'No customer records found.'}
           />
         </Panel>
       </div>
@@ -329,7 +329,7 @@ export function CustomerProfilesPage() {
                 <div className="mini-order-right"><strong>{formatNaira(order.total)}</strong><Badge tone={order.fulfilment === 'delivered' ? 'success' : order.fulfilment === 'cancelled' ? 'danger' : 'info'}>{order.fulfilment}</Badge></div>
               </div>
             ))}
-            {!customerOrders.length && <p className="panel-note">No orders to show — purchase history loads through BE-061/BE-070 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected.</p>}
+            {!customerOrders.length && <p className="panel-note">No orders recorded for this customer yet.</p>}
           </div>
 
           <h3 className="subhead subhead-spaced">Recent activity</h3>
@@ -340,7 +340,7 @@ export function CustomerProfilesPage() {
               ))}
             </ol>
           ) : (
-            <p className="panel-note">No recent activity yet — customer activity loads through BE-062 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected.</p>
+            <p className="panel-note">No recent activity recorded for this customer.</p>
           )}
         </Panel>
       </section>

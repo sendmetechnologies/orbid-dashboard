@@ -3,12 +3,12 @@ import { createLiveBackend, unavailableBackend, type BackendAdapter, type Refres
 import { readAdminLists, readAdminQueues, readCatalog, readM10Bundles, readSettingsAndAccounts, readSummaryWindow } from '../lib/backend/read-client';
 import type { BackendResult, ExpectationId } from '../lib/backend/contracts';
 import { emptySnapshot } from '../lib/snapshot';
-import { isSupabaseConfigured } from '../lib/supabase';
-import { restoreSession, signInWithPassword, signOutRemote, type AdminSession } from '../lib/auth';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
+import { completeInvitePassword, detectInviteOrRecoveryHash, fetchAdminSession, restoreSession, signInWithPassword, signOutRemote, type AdminSession } from '../lib/auth';
 import { ROLE_META, ROLE_ORDER, SECTION_META, type BackendSnapshot, type RoleKey, type SectionKey } from '../lib/types';
 
 type Toast = { id: number; message: string; tone: 'info' | 'success' | 'warning' | 'danger' };
-export type RouteKey = SectionKey | 'login';
+export type RouteKey = SectionKey | 'login' | 'set-password';
 export type SignInResult = { ok: true } | { ok: false; error: string };
 
 interface AppContextValue {
@@ -22,6 +22,7 @@ interface AppContextValue {
   toasts: Toast[];
   dismissToast: (id: number) => void;
   signedIn: boolean;
+  needsPassword: boolean;
   email: string;
   role: RoleKey;
   roles: RoleKey[];
@@ -30,6 +31,7 @@ interface AppContextValue {
   section: RouteKey;
   navigate: (section: RouteKey) => void;
   signIn: (email: string, password: string) => Promise<SignInResult>;
+  completePasswordSetup: (password: string) => Promise<SignInResult>;
   signOut: () => void;
 }
 
@@ -40,6 +42,7 @@ const VALID_SECTIONS = new Set(Object.keys(SECTION_META));
 function readHashRoute(): RouteKey {
   const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0];
   if (raw === 'login') return 'login';
+  if (raw === 'set-password') return 'set-password';
   if (VALID_SECTIONS.has(raw)) return raw as SectionKey;
   return 'login';
 }
@@ -68,6 +71,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<BackendSnapshot>(() => emptySnapshot());
   const [liveAuth, setLiveAuth] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [needsPassword, setNeedsPassword] = useState(false);
   const [email, setEmail] = useState('');
   const [roles, setRoles] = useState<RoleKey[]>([]);
   const [section, setSection] = useState<RouteKey>('login');
@@ -76,8 +80,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const busyCount = useRef(0);
   const toastId = useRef(1);
   const signedInRef = useRef(signedIn);
+  const needsPasswordRef = useRef(needsPassword);
   const rolesRef = useRef(roles);
   signedInRef.current = signedIn;
+  needsPasswordRef.current = needsPassword;
   rolesRef.current = roles;
 
   const beginBusy = useCallback((label: string) => {
@@ -105,16 +111,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }, 4200);
   }, []);
 
-  const attempt = useCallback(async <T,>(label: string, expectation: ExpectationId, run: () => Promise<BackendResult<T>>): Promise<BackendResult<T>> => {
+  const attempt = useCallback(async <T,>(label: string, _expectation: ExpectationId, run: () => Promise<BackendResult<T>>): Promise<BackendResult<T>> => {
     beginBusy(`${label}…`);
     try {
       const result = await run();
       if (result.ok) {
         toast(`${label} completed.`, 'success');
       } else if (result.code === 'backend_not_connected') {
-        toast(`${label} is not connected yet — ${expectation} (see docs/BACKEND_EXPECTATIONS.md)`, 'warning');
+        toast(`${label} is currently unavailable.`, 'warning');
       } else {
-        toast(`${label} failed (${expectation}): ${result.message}`, 'danger');
+        toast(`${label} failed: ${result.message}`, 'danger');
       }
       return result;
     } finally {
@@ -124,7 +130,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const navigate = useCallback((next: RouteKey) => {
     setSection(next);
-    const targetHash = next === 'login' ? '#/login' : `#/${next}`;
+    const targetHash = next === 'login' ? '#/login' : next === 'set-password' ? '#/set-password' : `#/${next}`;
     if (window.location.hash !== targetHash) {
       window.location.hash = targetHash;
     }
@@ -166,14 +172,33 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setRoles(nextRoles);
     setLiveAuth(true);
     setSignedIn(true);
+    setNeedsPassword(session.needsPassword);
+    if (session.needsPassword) {
+      navigate('set-password');
+      return;
+    }
     const hashRoute = readHashRoute();
     const allowed = unionAllowedSections(nextRoles);
-    if (hashRoute !== 'login' && allowed.includes(hashRoute)) {
+    if (hashRoute !== 'login' && hashRoute !== 'set-password' && allowed.includes(hashRoute)) {
       navigate(hashRoute);
     } else {
       navigate(firstAllowed(nextRoles));
     }
   }, [navigate]);
+
+  const completePasswordSetup = useCallback(async (password: string): Promise<SignInResult> => {
+    beginBusy('Creating password…');
+    try {
+      const res = await completeInvitePassword(password);
+      if (!res.ok) return res;
+      setNeedsPassword(false);
+      toast('Password created. Welcome to the Orbid Admin Dashboard.', 'success');
+      navigate(firstAllowed(rolesRef.current));
+      return { ok: true };
+    } finally {
+      endBusy();
+    }
+  }, [beginBusy, endBusy, navigate, toast]);
 
   const signIn = useCallback(async (rawEmail: string, password: string): Promise<SignInResult> => {
     const nextEmail = rawEmail.trim().toLowerCase();
@@ -197,6 +222,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     await signOutRemote();
     setLiveAuth(false);
     setSignedIn(false);
+    setNeedsPassword(false);
     setEmail('');
     setRoles([]);
     setData(emptySnapshot());
@@ -207,6 +233,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const onHash = () => {
       const route = readHashRoute();
       if (!signedInRef.current) {
+        if (detectInviteOrRecoveryHash()) return;
         if (route !== 'login') {
           setSection('login');
           window.location.hash = '#/login';
@@ -215,7 +242,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }
         return;
       }
-      if (route === 'login') {
+      if (needsPasswordRef.current) {
+        setSection('set-password');
+        if (window.location.hash !== '#/set-password') {
+          window.location.hash = '#/set-password';
+        }
+        return;
+      }
+      if (route === 'login' || route === 'set-password') {
         const fallback = firstAllowed(rolesRef.current);
         setSection(fallback);
         window.location.hash = `#/${fallback}`;
@@ -228,7 +262,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!signedInRef.current && window.location.hash && window.location.hash !== '#/login') {
+    if (!signedInRef.current && window.location.hash && window.location.hash !== '#/login' && !detectInviteOrRecoveryHash()) {
       window.location.hash = '#/login';
     }
   }, []);
@@ -240,7 +274,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (cancelled) return;
       if (session) applyLiveSession(session);
     }).catch(() => { /* no live session */ });
-    return () => { cancelled = true; };
+
+    const sub = supabase?.auth.onAuthStateChange((event, authSession) => {
+      if (cancelled || !authSession?.user) return;
+      if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && (detectInviteOrRecoveryHash() || Boolean(authSession.user.user_metadata?.invited_needs_password)))) {
+        const needsPwd = event === 'PASSWORD_RECOVERY' || detectInviteOrRecoveryHash() || Boolean(authSession.user.user_metadata?.invited_needs_password);
+        void fetchAdminSession(authSession.user.id, authSession.user.email ?? '', needsPwd).then((res) => {
+          if (!cancelled && res.ok) applyLiveSession(res.session);
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      sub?.data?.subscription?.unsubscribe();
+    };
   }, [applyLiveSession]);
 
   // Role-scoped live read wiring: each admin only fetches slices allowed by their active roles.
@@ -287,6 +335,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     toasts,
     dismissToast,
     signedIn,
+    needsPassword,
     email,
     role,
     roles,
@@ -295,8 +344,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     section,
     navigate,
     signIn,
+    completePasswordSetup,
     signOut,
-  }), [data, activeBackend, liveAuth, busyLabel, attempt, toast, toasts, dismissToast, signedIn, email, role, roles, allowedSections, displayName, section, navigate, signIn, signOut]);
+  }), [data, activeBackend, liveAuth, busyLabel, attempt, toast, toasts, dismissToast, signedIn, needsPassword, email, role, roles, allowedSections, displayName, section, navigate, signIn, completePasswordSetup, signOut]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

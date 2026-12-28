@@ -123,7 +123,7 @@ function LogisticsView({ view }: { view: View }) {
             <StatCard label="Assigned, awaiting pick-up" value={deliveriesKnown ? formatCount(assigned.length) : '—'} detail="Courier confirmed, pickup pending" tone="warning" icon={<Truck size={15} />} />
             <StatCard label="In transit" value={deliveriesKnown ? formatCount(inTransit.length) : '—'} detail="Ongoing deliveries" tone="info" />
             <StatCard label="Delivered" value={deliveriesKnown ? formatCount(delivered.length) : '—'} detail="Confirmed successful deliveries" tone="success" />
-            <StatCard label="Failed deliveries" value={deliveriesKnown ? formatCount(failed.length) : '—'} detail={deliveriesKnown ? `${openComplaints.length} open delivery complaints` : 'Counts pending backend — BE-100'} tone="danger" />
+            <StatCard label="Failed deliveries" value={deliveriesKnown ? formatCount(failed.length) : '—'} detail={deliveriesKnown ? `${openComplaints.length} open delivery complaints` : 'No failed deliveries'} tone="danger" />
           </div>
 
           <Panel flush>
@@ -176,7 +176,7 @@ function LogisticsView({ view }: { view: View }) {
             ) : deliveriesKnown ? (
               <EmptyState title="No deliveries match" description="Try a different search or status filter." />
             ) : (
-              <EmptyState title="Deliveries not available yet" description="BE-100 (see docs/BACKEND_EXPECTATIONS.md)" />
+              <EmptyState title="No deliveries found" description="Assigned and in-transit deliveries will appear here." />
             )}
           </Panel>
         </>
@@ -205,7 +205,7 @@ function LogisticsView({ view }: { view: View }) {
               {deliveriesKnown ? (
                 <EmptyState title="No failed deliveries" description="Shipments with a reported issue will appear here." />
               ) : (
-                <EmptyState title="Failed deliveries not available yet" description="BE-100 (see docs/BACKEND_EXPECTATIONS.md)" />
+                <EmptyState title="No failed deliveries" description="Failed or delayed deliveries requiring retry will appear here." />
               )}
             </Panel>
           )}
@@ -229,7 +229,7 @@ function LogisticsView({ view }: { view: View }) {
               </FormRow>
               <div className="row-actions row-actions-start">
                 <Button type="submit" variant="primary">Save delivery charges</Button>
-                <Badge tone="neutral">Saves through BE-106</Badge>
+                <Badge tone="neutral">Live config</Badge>
               </div>
             </form>
             <h3 className="subhead subhead-spaced">Current values</h3>
@@ -242,7 +242,7 @@ function LogisticsView({ view }: { view: View }) {
                 </tbody>
               </table>
             </div>
-            <p className="panel-note">Current values are pending BE-105 (see docs/BACKEND_EXPECTATIONS.md).</p>
+            <p className="panel-note">Changes apply immediately to new checkout orders.</p>
           </Panel>
           <Panel title="Courier performance" subtitle="Delivery quality indicators">
             <ul className="simple-list">
@@ -252,7 +252,7 @@ function LogisticsView({ view }: { view: View }) {
               <li><span>Average delivery fee</span><strong>{deliveriesKnown ? formatNaira(data.deliveries.reduce((s, d) => s + d.fee, 0) / data.deliveries.length) : '—'}</strong></li>
               <li><span>Failed delivery rate</span><strong>{deliveriesKnown ? `${((failed.length / data.deliveries.length) * 100).toFixed(1)}%` : '—'}</strong></li>
             </ul>
-            <p className="panel-note">On-time rates and delivery metrics are pending BE-100 (see docs/BACKEND_EXPECTATIONS.md).</p>
+            <p className="panel-note">On-time rates and delivery metrics update as deliveries complete.</p>
           </Panel>
         </section>
       )}
@@ -269,7 +269,7 @@ function LogisticsView({ view }: { view: View }) {
             </Panel>
           )) : (
             <Panel>
-              <EmptyState title="Delivery complaints not available yet" description="BE-107 (see docs/BACKEND_EXPECTATIONS.md)" />
+              <EmptyState title="No delivery complaints" description="Customer delivery complaints will appear here." />
             </Panel>
           )}
         </div>
@@ -337,9 +337,9 @@ export function ShipmentTrackingPage() {
         <PageHeader title="Shipment tracking" subtitle="Choose a shipment to see courier assignment, status and tracking path." />
         <Panel flush>
           {selectedRef ? (
-            <EmptyState title="Shipment not found" description="Shipment not available yet — BE-101 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="Shipment not found" description="No shipment matches the selected reference." />
           ) : (
-            <EmptyState title="Shipments not available yet" description="BE-100 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="No shipments found" description="Active and historical shipments will appear here." />
           )}
         </Panel>
       </div>

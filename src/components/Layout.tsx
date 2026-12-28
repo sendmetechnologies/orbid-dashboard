@@ -119,12 +119,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const allowed = allowedSections;
   const fallbackSection = allowed[0] ?? 'overview';
-  const currentMeta = SECTION_META[section === 'login' ? fallbackSection : section];
+  const currentMeta = SECTION_META[section === 'login' || section === 'set-password' ? fallbackSection : section];
   const [openGroups, setOpenGroups] = useState<NavGroup[]>(() => [currentMeta.group]);
   const roleLabel = roles.map((r) => ROLE_META[r].label).join(' · ') || 'Admin';
 
   useEffect(() => {
-    if (section === 'login') return;
+    if (section === 'login' || section === 'set-password') return;
     setOpenGroups((prev) => (prev.includes(SECTION_META[section].group) ? prev : [...prev, SECTION_META[section].group]));
   }, [section]);
 

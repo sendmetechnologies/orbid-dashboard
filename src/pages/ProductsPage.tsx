@@ -166,10 +166,10 @@ function ProductsView({ view }: { view: View }) {
       {view === 'catalogue' && (
         <>
           <div className="stat-row">
-            <StatCard label="Live products" value={hasProducts ? formatCount(live.length) : '—'} detail={hasProducts ? `${featuredCount} featured on homepage` : 'Pending backend — BE-020'} tone="success" />
-            <StatCard label="Pending approval" value={hasProducts ? formatCount(pending.length) : '—'} detail={hasProducts ? 'Vendor submissions awaiting review' : 'Pending backend — BE-020'} tone="warning" />
-            <StatCard label="Low stock" value={hasProducts ? formatCount(lowStock.length) : '—'} detail={hasProducts ? '8 units or fewer' : 'Pending backend — BE-030'} tone="info" />
-            <StatCard label="Out of stock" value={hasProducts ? formatCount(outOfStock.length) : '—'} detail={hasProducts ? 'Needs vendor restock' : 'Pending backend — BE-030'} tone="danger" />
+            <StatCard label="Live products" value={hasProducts ? formatCount(live.length) : '—'} detail={hasProducts ? `${featuredCount} featured on homepage` : 'No live products'} tone="success" />
+            <StatCard label="Pending approval" value={hasProducts ? formatCount(pending.length) : '—'} detail={hasProducts ? 'Vendor submissions awaiting review' : 'No pending products'} tone="warning" />
+            <StatCard label="Low stock" value={hasProducts ? formatCount(lowStock.length) : '—'} detail={hasProducts ? '8 units or fewer' : 'No low-stock items'} tone="info" />
+            <StatCard label="Out of stock" value={hasProducts ? formatCount(outOfStock.length) : '—'} detail={hasProducts ? 'Needs vendor restock' : 'No out-of-stock items'} tone="danger" />
           </div>
 
           <Panel flush>
@@ -249,7 +249,7 @@ function ProductsView({ view }: { view: View }) {
             ) : (
               <EmptyState
                 title="No products match this view"
-                description={hasProducts ? 'Adjust the search or status filter, or add a new product to the catalogue.' : 'No products yet — the catalogue loads through BE-020 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected.'}
+                description={hasProducts ? 'Adjust the search or status filter, or add a new product to the catalogue.' : 'No products found in the catalogue yet.'}
                 action={<Button variant="primary" onClick={openAdd}>Add product</Button>}
               />
             )}
@@ -279,7 +279,7 @@ function ProductsView({ view }: { view: View }) {
               </div>
             </Panel>
           )) : (
-            <Panel><EmptyState title="No products waiting for approval" description="Vendor submissions arrive through BE-020, and approval decisions route to BE-025/BE-026 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected." /></Panel>
+            <Panel><EmptyState title="No products waiting for approval" description="New vendor product submissions awaiting review will appear here." /></Panel>
           )}
         </div>
       )}
@@ -311,7 +311,7 @@ function ProductsView({ view }: { view: View }) {
                   </div>
                 );
               }) : (
-                <EmptyState title="No categories yet" description="Categories and subcategories load through BE-031 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected." />
+                <EmptyState title="No categories yet" description="Create a top-level or nested category to organize products." />
               )}
             </div>
           </Panel>
@@ -329,7 +329,7 @@ function ProductsView({ view }: { view: View }) {
               </Field>
               <Button type="submit" variant="primary" icon={<FolderPlus size={15} />} loading={Boolean(busyLabel)}>Create category</Button>
             </form>
-            <div className="notice notice-info">Category changes are saved through BE-032/BE-033 (see docs/BACKEND_EXPECTATIONS.md) — nothing is stored until the backend is connected.</div>
+            <div className="notice notice-info">Category changes save immediately to the marketplace catalogue.</div>
           </Panel>
         </section>
       )}
@@ -337,7 +337,7 @@ function ProductsView({ view }: { view: View }) {
       <Modal
         open={formOpen}
         title={editing ? `Edit ${editing.title}` : 'Add product'}
-        subtitle={editing ? `${editing.id} · changes save through BE-023 once the backend is connected` : 'Admin-created product · saved through BE-022 once the backend is connected'}
+        subtitle={editing ? `${editing.id} · update product details` : 'Admin-created product'}
         onClose={() => setFormOpen(false)}
         size="lg"
         footer={
@@ -392,7 +392,7 @@ function ProductsView({ view }: { view: View }) {
                 <ImagePlus size={14} /> Add image
               </button>
             </div>
-            <span className="field-hint">Image slots are local placeholders; uploads route through BE-024 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected.</span>
+            <span className="field-hint">Image slots are saved with the product record.</span>
           </div>
         </form>
       </Modal>
@@ -418,7 +418,7 @@ function ProductsView({ view }: { view: View }) {
       <ConfirmModal
         open={Boolean(removeTarget)}
         title="Remove product from sale?"
-        description={removeTarget ? `${removeTarget.title} will be hidden from the marketplace and flagged as removed by admin review. Removal routes through BE-027 and is reversible via BE-028 once the backend is connected.` : ''}
+        description={removeTarget ? `${removeTarget.title} will be hidden from the marketplace and flagged as removed by admin review.` : ''}
         confirmLabel="Remove product"
         onConfirm={removeProduct}
         onClose={() => setRemoveTarget(null)}

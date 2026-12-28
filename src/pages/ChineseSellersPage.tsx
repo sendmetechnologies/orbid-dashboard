@@ -118,11 +118,11 @@ function ChineseView({ view }: { view: View }) {
                     <Button variant="primary" icon={<UserCheck size={15} />} onClick={() => approveSeller(vendor)}>Approve seller</Button>
                     <Button variant="ghost" icon={<X size={15} />} onClick={() => rejectSeller(vendor)}>Reject</Button>
                   </div>
-                  <p className="panel-note">Approval routes through BE-111 (chinese.approveSeller); the backend activates the seller and reviews their submitted products.</p>
+                  <p className="panel-note">Approving activates the seller account and queues their submitted products for review.</p>
                 </div>
               </div>
             </Panel>
-          )) : <Panel><EmptyState title="No Chinese seller approvals loaded" description="Applications awaiting approval arrive via BE-110 (chinese.approvalQueue) — pending backend connection." /></Panel>}
+          )) : <Panel><EmptyState title="No Chinese seller approvals pending" description="Chinese seller applications awaiting approval will appear here." /></Panel>}
         </div>
       )}
 
@@ -158,7 +158,7 @@ function ChineseView({ view }: { view: View }) {
                 </tbody>
               </table>
             </div>
-          ) : <EmptyState title="No Chinese sellers loaded" description="The Chinese seller directory arrives via BE-113 (chinese.sellers) — pending backend connection. Sellers matching your search appear here." />}
+          ) : <EmptyState title="No Chinese sellers found" description="No Chinese sellers match your current search." />}
         </Panel>
       )}
 
@@ -201,7 +201,7 @@ function ChineseView({ view }: { view: View }) {
                 </tbody>
               </table>
             </div>
-          ) : <EmptyState title="No Chinese seller withdrawals loaded" description="Forwarded Chinese seller withdrawal requests arrive via BE-116 (chinese.withdrawals) — pending backend connection." />}
+          ) : <EmptyState title="No Chinese seller withdrawals" description="Forwarded Chinese seller withdrawal requests will appear here." />}
         </Panel>
       )}
 
@@ -222,13 +222,13 @@ function ChineseView({ view }: { view: View }) {
         <Field label="Manager note" htmlFor="cm-note">
           <TextArea id="cm-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder={withdrawTarget?.action === 'approve' ? 'Approval note for operations and seller' : 'Reason for rejection'} />
         </Field>
-        <p className="panel-note">This is the Chinese Team Manager decision step. Decisions are recorded through BE-117 (chinese.decideWithdrawal); Finance processes payment after an approval is recorded.</p>
+        <p className="panel-note">Finance processes payout after Chinese Team Manager approval is recorded.</p>
       </Modal>
 
       <Modal
         open={Boolean(editSeller)}
         title={editSeller ? `Edit ${editSeller.name}` : 'Edit Chinese seller'}
-        subtitle="Chinese Team Manager edit · saved through BE-114"
+        subtitle="Update Chinese seller profile and commission"
         onClose={() => setEditSeller(null)}
         footer={<><Button variant="ghost" onClick={() => setEditSeller(null)}>Cancel</Button><Button variant="primary" type="submit" form="cm-edit-form">Save seller</Button></>}
       >

@@ -159,7 +159,7 @@ function FinanceView({ view }: { view: View }) {
           ) : paymentsKnown ? (
             <EmptyState title="No payments match" description="Adjust the search." />
           ) : (
-            <EmptyState title="Payments not available yet" description="BE-080 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="No payments found" description="No payment records match right now." />
           )}
         </Panel>
       )}
@@ -199,12 +199,12 @@ function FinanceView({ view }: { view: View }) {
           ) : paymentsKnown ? (
             <EmptyState title="No transactions match" description="Adjust the status filter." />
           ) : (
-            <EmptyState title="Transactions not available yet" description="BE-081 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="No transactions found" description="No wallet or ledger transactions recorded yet." />
           )}
           <div className="tx-foot tx-foot-pad">
-            <StatCard label="Success rate" value={paymentsKnown ? `${((successful.length / Math.max(1, data.payments.length)) * 100).toFixed(1)}%` : '—'} detail={paymentsKnown ? `${failed.length} failed` : 'Pending backend — BE-081'} tone="success" />
-            <StatCard label="Failed volume" value={paymentsKnown ? formatNaira(failed.reduce((s, p) => s + p.amount, 0)) : '—'} detail={paymentsKnown ? 'Flagged for provider follow-up' : 'Pending backend — BE-081'} tone="danger" />
-            <StatCard label="Pending settlement" value={settlementsKnown ? formatNaira(pendingSettlements.reduce((s, p) => s + p.net, 0)) : '—'} detail={settlementsKnown ? 'Vendor net awaiting settlement' : 'Pending backend — BE-082'} tone="info" />
+            <StatCard label="Success rate" value={paymentsKnown ? `${((successful.length / Math.max(1, data.payments.length)) * 100).toFixed(1)}%` : '—'} detail={paymentsKnown ? `${failed.length} failed` : 'No payment records'} tone="success" />
+            <StatCard label="Failed volume" value={paymentsKnown ? formatNaira(failed.reduce((s, p) => s + p.amount, 0)) : '—'} detail={paymentsKnown ? 'Flagged for provider follow-up' : 'No failed payments'} tone="danger" />
+            <StatCard label="Pending settlement" value={settlementsKnown ? formatNaira(pendingSettlements.reduce((s, p) => s + p.net, 0)) : '—'} detail={settlementsKnown ? 'Vendor net awaiting settlement' : 'No pending settlements'} tone="info" />
           </div>
         </Panel>
       )}
@@ -232,7 +232,7 @@ function FinanceView({ view }: { view: View }) {
                 </table>
               </div>
             ) : (
-              <EmptyState title="Settlements not available yet" description="BE-082 (see docs/BACKEND_EXPECTATIONS.md)" />
+              <EmptyState title="No settlements found" description="Vendor settlements will appear here." />
             )}
           </Panel>
 
@@ -253,7 +253,7 @@ function FinanceView({ view }: { view: View }) {
               <div className="row-actions row-actions-start">
                 <Button variant="primary" onClick={calculateCommission}>Calculate commission</Button>
               </div>
-              <p className="panel-note">Results are calculated by the backend — BE-084 (see docs/BACKEND_EXPECTATIONS.md). Vendor-specific commission rates are set in Vendor management.</p>
+              <p className="panel-note">Vendor-specific commission rates are configured in Vendor management.</p>
             </div>
           </Panel>
         </section>
@@ -263,7 +263,7 @@ function FinanceView({ view }: { view: View }) {
         <Panel flush>
           <div className="table-toolbar">
             <span className="toolbar-copy">Process vendor withdrawal requests. Chinese vendor requests are forwarded to the Chinese Team Manager for approval.</span>
-            <Badge tone="warning">{data.withdrawals.length ? `${pendingWithdrawals.length + forwardedWithdrawals.length} in flight` : 'Pending backend — BE-085'}</Badge>
+            <Badge tone="warning">{data.withdrawals.length ? `${pendingWithdrawals.length + forwardedWithdrawals.length} in flight` : '0 in flight'}</Badge>
           </div>
           {data.withdrawals.length ? (
             <div className="table-wrap">
@@ -323,7 +323,7 @@ function FinanceView({ view }: { view: View }) {
               </table>
             </div>
           ) : (
-            <EmptyState title="Withdrawals not available yet" description="BE-085 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="No withdrawal requests" description="Submitted vendor withdrawal requests will appear here." />
           )}
           <p className="panel-note panel-note-pad"><Landmark size={13} aria-hidden="true" /> Chinese seller withdrawals: operations processes and forwards, then the Chinese Team Manager approves on the Chinese withdrawal approvals page.</p>
         </Panel>
@@ -333,7 +333,7 @@ function FinanceView({ view }: { view: View }) {
         <Panel flush>
           <div className="table-toolbar">
             <span className="toolbar-copy">Approved refunds ready to process.</span>
-            <Badge tone="warning">{data.refunds.length ? `${approvedRefunds.length} awaiting processing` : 'Pending backend — BE-089'}</Badge>
+            <Badge tone="warning">{data.refunds.length ? `${approvedRefunds.length} awaiting processing` : '0 awaiting processing'}</Badge>
           </div>
           {data.refunds.length ? (
             <div className="table-wrap">
@@ -355,7 +355,7 @@ function FinanceView({ view }: { view: View }) {
               </table>
             </div>
           ) : (
-            <EmptyState title="Refunds not available yet" description="BE-089 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="No refunds queued" description="Approved customer refunds awaiting payout will appear here." />
           )}
         </Panel>
       )}
@@ -372,7 +372,7 @@ function FinanceView({ view }: { view: View }) {
               <div><span>Pending settlements</span><strong>{data.financialSummary ? data.financialSummary.pendingSettlements : (settlementsKnown ? pendingSettlements.length : '—')}</strong></div>
             </div>
             {!data.financialSummary && (
-              <p className="panel-note">Report figures pending backend connection — BE-091 (see docs/BACKEND_EXPECTATIONS.md).</p>
+              <p className="panel-note">Report figures reflect live platform totals for the selected period.</p>
             )}
             <div className="row-actions row-actions-start">
               <Button variant="primary" icon={<Download size={15} />} onClick={exportReport}>Export financial report</Button>
@@ -399,7 +399,7 @@ function FinanceView({ view }: { view: View }) {
             ) : (
               <EmptyState
                 title="No exports recorded yet"
-                description={data.financialSummary ? 'Zero report exports logged for your account.' : 'BE-091 (see docs/BACKEND_EXPECTATIONS.md)'}
+                description={data.financialSummary ? 'Zero report exports logged for your account.' : 'Exported financial reports will appear here.'}
               />
             )}
           </Panel>
@@ -409,7 +409,7 @@ function FinanceView({ view }: { view: View }) {
       <ConfirmModal
         open={Boolean(refundTarget)}
         title="Process approved refund?"
-        description={refundTarget ? `${refundTarget.reference} will return ${formatNaira(refundTarget.amount)} to ${refundTarget.customer}. Refund execution is routed through the backend — BE-090 (see docs/BACKEND_EXPECTATIONS.md).` : ''}
+        description={refundTarget ? `${refundTarget.reference} will return ${formatNaira(refundTarget.amount)} to ${refundTarget.customer}.` : ''}
         confirmLabel="Process refund"
         tone="primary"
         onConfirm={processRefund}

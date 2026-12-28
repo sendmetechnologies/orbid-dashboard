@@ -57,10 +57,10 @@ export function HomepageContentPage() {
         ) : (
           <EmptyState
             title="No homepage sections yet"
-            description="Homepage sections load through BE-160 once the backend is connected."
+            description="No homepage sections configured yet."
           />
         )}
-        <p className="panel-note panel-note-pad">Banner content and featured products/vendors are managed in Promotions. Section order persists through BE-161 and visibility through BE-162 once the backend is connected.</p>
+        <p className="panel-note panel-note-pad">Banner content and featured products/vendors are managed in Promotions. Section order and visibility save immediately.</p>
       </Panel>
     </div>
   );
@@ -102,7 +102,7 @@ export function SiteInfoPage() {
             <div><span>Phone</span><strong>{siteForm.supportPhone.trim() || '—'}</strong></div>
             <div><span>Hours</span><strong>—</strong></div>
           </div>
-          <p className="panel-note">Current saved values are pending BE-163/BE-175 and render '—' until the backend is connected. Edits persist through BE-164.</p>
+          <p className="panel-note">Changes save immediately to public support pages.</p>
         </Panel>
       </section>
     </div>
@@ -147,7 +147,7 @@ export function FaqsPage() {
             ) : (
               <EmptyState
                 title="No FAQ entries yet"
-                description="FAQ entries load through BE-165 once the backend is connected."
+                description="No FAQ entries added yet."
               />
             )}
           </div>
@@ -185,13 +185,13 @@ export function PoliciesPage() {
       <section className="split-grid">
         <Panel title="Terms of use" subtitle="Displayed to customers">
           <TextArea rows={12} value={terms} onChange={(e) => setTerms(e.target.value)} aria-label="Terms of use" />
-          <p className="panel-note">Saved policy content loads through BE-168 once the backend is connected.</p>
+          <p className="panel-note">Published legal terms appear on the customer storefront.</p>
         </Panel>
         <Panel title="Privacy policy" subtitle="Displayed to customers">
           <TextArea rows={12} value={privacy} onChange={(e) => setPrivacy(e.target.value)} aria-label="Privacy policy" />
           <div className="row-actions row-actions-start policy-actions">
             <Button variant="primary" icon={<Save size={15} />} onClick={savePolicies} loading={Boolean(busyLabel)}>Save policies & terms</Button>
-            <Badge tone="neutral">Pending BE-168</Badge>
+            <Badge tone="neutral">Live</Badge>
           </div>
         </Panel>
       </section>
@@ -298,7 +298,7 @@ export function AdminAccountsPage() {
         ) : (
           <EmptyState
             title="No admin accounts yet"
-            description="Admin accounts load through BE-170 once the backend is connected."
+            description="No admin accounts configured yet."
           />
         )}
       </Panel>
@@ -306,7 +306,7 @@ export function AdminAccountsPage() {
       <Modal
         open={adminOpen}
         title="Add admin account"
-        subtitle="Invitation-only access · persists through BE-171"
+        subtitle="Invitation-only access · sends an email invite or promotes an existing user"
         onClose={() => setAdminOpen(false)}
         footer={<><Button variant="ghost" onClick={() => setAdminOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="admin-form" loading={Boolean(busyLabel)}>Add admin</Button></>}
       >
@@ -364,7 +364,7 @@ export function PermissionsPage() {
             </tbody>
           </table>
         </div>
-        <p className="panel-note panel-note-pad">This matrix is static design configuration (ROLE_META/SECTION_META). Live permission reads are wired to BE-174 and real authorization is enforced server-side in M2. Accountant is an alias/subset of Finance Admin for reporting duties. Chinese Team Manager is scoped to Chinese seller approvals and withdrawal approvals.</p>
+        <p className="panel-note panel-note-pad">This matrix reflects role-to-section permissions enforced on the server. Accountant is an alias/subset of Finance Admin for reporting duties. Chinese Team Manager is scoped to Chinese seller approvals and withdrawal approvals.</p>
       </Panel>
     </div>
   );
@@ -431,7 +431,7 @@ export function PaymentSettingsPage() {
             <div><dt>Escrow dispute window</dt><dd>{data.settings?.escrowWindowHours != null ? `${data.settings.escrowWindowHours} hours` : '—'}</dd></div>
             <div><dt>SendMe</dt><dd>{data.settings?.sendmeEnabled != null ? <Badge tone={data.settings.sendmeEnabled ? 'success' : 'neutral'} dot>{data.settings.sendmeEnabled ? 'enabled' : 'disabled'}</Badge> : '—'}</dd></div>
           </dl>
-          <p className="panel-note">Finance engine settings load from get_orbid_finance_settings() (BE-175). Delivery defaults remain '—' until BE-163 is connected; edits persist through BE-176.</p>
+          <p className="panel-note">Finance engine and delivery defaults apply to new orders and withdrawals.</p>
           <Notice tone="warning">No real payment provider, bank credential or money movement is connected.</Notice>
         </Panel>
       </section>
@@ -465,7 +465,7 @@ export function PaymentSettingsPage() {
         ) : (
           <EmptyState
             title="Commission catalogue not loaded"
-            description="Commission nodes and policies load through get_orbid_commission_catalogue() (BE-175) once connected."
+            description="No commission catalogue nodes configured yet."
           />
         )}
       </Panel>

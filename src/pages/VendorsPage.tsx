@@ -192,10 +192,10 @@ function VendorsView({ view }: { view: View }) {
       {view === 'directory' && (
         <>
           <div className="stat-row">
-            <StatCard label="Active vendors" value={hasVendors ? formatCount(active.length) : '—'} detail={hasVendors ? `${data.vendors.length} total in directory` : 'Pending backend — BE-040'} tone="success" />
-            <StatCard label="Pending verification" value={hasVendors ? formatCount(pending.length) : '—'} detail={hasVendors ? 'Documents or seller checks incomplete' : 'Pending backend — BE-047'} tone="warning" />
-            <StatCard label="Suspended" value={hasVendors ? formatCount(suspended.length) : '—'} detail={hasVendors ? 'Blocked from selling' : 'Pending backend — BE-040'} tone="danger" />
-            <StatCard label="Average commission" value={hasVendors ? `${avgCommission}%` : '—'} detail={hasVendors ? 'Across vendors in the directory' : 'Pending backend — BE-044'} tone="accent" />
+            <StatCard label="Active vendors" value={hasVendors ? formatCount(active.length) : '—'} detail={hasVendors ? `${data.vendors.length} total in directory` : 'No active vendors'} tone="success" />
+            <StatCard label="Pending verification" value={hasVendors ? formatCount(pending.length) : '—'} detail={hasVendors ? 'Documents or seller checks incomplete' : 'No pending applications'} tone="warning" />
+            <StatCard label="Suspended" value={hasVendors ? formatCount(suspended.length) : '—'} detail={hasVendors ? 'Blocked from selling' : 'No suspended vendors'} tone="danger" />
+            <StatCard label="Average commission" value={hasVendors ? `${avgCommission}%` : '—'} detail={hasVendors ? 'Across vendors in the directory' : 'No commission rates'} tone="accent" />
           </div>
 
           <Panel flush>
@@ -260,7 +260,7 @@ function VendorsView({ view }: { view: View }) {
                   </tbody>
                 </table>
               </div>
-            ) : <EmptyState title="No vendors match" description={hasVendors ? 'Try a different search or status filter.' : 'No vendors yet — the directory loads through BE-040 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected.'} />}
+            ) : <EmptyState title="No vendors match" description={hasVendors ? 'Try a different search or status filter.' : 'No vendors registered yet.'} />}
           </Panel>
 
           <Panel title="Seller sales & performance (30d)" subtitle="Live metrics from get_seller_performance_admin (R19)" flush>
@@ -294,7 +294,7 @@ function VendorsView({ view }: { view: View }) {
                 </table>
               </div>
             ) : (
-              <EmptyState title="No seller performance data yet" description="Seller performance loads through BE-152 once the backend is connected." />
+              <EmptyState title="No seller performance data yet" description="Seller performance metrics for the selected window will appear here." />
             )}
           </Panel>
         </>
@@ -373,7 +373,7 @@ function VendorsView({ view }: { view: View }) {
                 </div>
               </div>
             </Panel>
-          ); }) : <Panel><EmptyState title="No pending vendor applications" description="Seller, dropshipper, affiliate and KYC submissions waiting for verification load through BE-047." /></Panel>}
+          ); }) : <Panel><EmptyState title="No pending vendor applications" description="Seller, dropshipper, affiliate, and KYC submissions waiting for verification will appear here." /></Panel>}
         </div>
       )}
 
@@ -400,7 +400,7 @@ function VendorsView({ view }: { view: View }) {
               </div>
             </Panel>
           )) : (
-            <Panel><EmptyState title="No vendor complaints yet" description="Complaints against vendors load through BE-052, and resolutions route to BE-053 (see docs/BACKEND_EXPECTATIONS.md) once the backend is connected." /></Panel>
+            <Panel><EmptyState title="No vendor complaints yet" description="Complaints against vendors and their resolutions will appear here." /></Panel>
           )}
         </div>
       )}
@@ -408,7 +408,7 @@ function VendorsView({ view }: { view: View }) {
       <Modal
         open={Boolean(editTarget)}
         title={editTarget ? `Edit ${editTarget.name}` : 'Edit vendor'}
-        subtitle={editTarget ? `${editTarget.id} · changes save through BE-043 once the backend is connected` : ''}
+        subtitle={editTarget ? `${editTarget.id} · update vendor details and commission` : ''}
         onClose={() => setEditTarget(null)}
         footer={<><Button variant="ghost" onClick={() => setEditTarget(null)}>Cancel</Button><Button variant="primary" type="submit" form="vendor-edit-form" loading={Boolean(busyLabel)}>Save vendor</Button></>}
       >
@@ -432,7 +432,7 @@ function VendorsView({ view }: { view: View }) {
       <Modal
         open={registerOpen}
         title="Register new vendor"
-        subtitle="Admin-assisted seller registration · saved through BE-042 once the backend is connected"
+        subtitle="Admin-assisted seller registration"
         onClose={() => setRegisterOpen(false)}
         footer={<><Button variant="ghost" onClick={() => setRegisterOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="vendor-register-form" loading={Boolean(busyLabel)}>Register vendor</Button></>}
       >
@@ -494,7 +494,7 @@ export function VendorProductsPage() {
       <div className="page">
         <PageHeader title="Vendor products" subtitle="Products uploaded by a vendor, drawn from the product catalogue." />
         <Panel flush>
-          <EmptyState title="No vendor products yet" description="Vendor products load through BE-051 once the backend is connected." />
+          <EmptyState title="No vendor products yet" description="Products listed by this vendor will appear here." />
         </Panel>
       </div>
     );

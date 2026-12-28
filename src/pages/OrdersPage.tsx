@@ -110,8 +110,8 @@ function OrdersView({ view }: { view: View }) {
           <div className="stat-row">
             <StatCard label="Pending orders" value={ordersKnown ? pending.length.toLocaleString() : '—'} detail="Awaiting confirmation or payment" tone="warning" />
             <StatCard label="Processing" value={ordersKnown ? processing.length.toLocaleString() : '—'} detail="In fulfilment right now" tone="info" />
-            <StatCard label="Shipped / delivered" value={ordersKnown ? (shipped.length + delivered.length).toLocaleString() : '—'} detail={ordersKnown ? `${shipped.length} in transit · ${delivered.length} delivered` : 'Counts pending backend — BE-070'} tone="success" />
-            <StatCard label="Exceptions" value={exceptionsKnown ? (openReturns.length + openDisputes.length).toLocaleString() : '—'} detail={exceptionsKnown ? `${openReturns.length} returns · ${openDisputes.length} open disputes` : 'Counts pending backend — BE-075 / BE-078'} tone="danger" />
+            <StatCard label="Shipped / delivered" value={ordersKnown ? (shipped.length + delivered.length).toLocaleString() : '—'} detail={ordersKnown ? `${shipped.length} in transit · ${delivered.length} delivered` : 'No order records'} tone="success" />
+            <StatCard label="Exceptions" value={exceptionsKnown ? (openReturns.length + openDisputes.length).toLocaleString() : '—'} detail={exceptionsKnown ? `${openReturns.length} returns · ${openDisputes.length} open disputes` : 'No open exceptions'} tone="danger" />
           </div>
 
           <Panel flush>
@@ -164,7 +164,7 @@ function OrdersView({ view }: { view: View }) {
             ) : ordersKnown ? (
               <EmptyState title="No orders match" description="Adjust the search or status filter." />
             ) : (
-              <EmptyState title="Orders not available yet" description="BE-070 (see docs/BACKEND_EXPECTATIONS.md)" />
+              <EmptyState title="No orders found" description="Customer orders will appear here." />
             )}
           </Panel>
         </>
@@ -174,7 +174,7 @@ function OrdersView({ view }: { view: View }) {
         <Panel flush>
           <div className="table-toolbar">
             <span className="toolbar-copy">Confirm pending orders and move them into fulfilment.</span>
-            <Badge tone="warning">{ordersKnown ? `${pending.length} pending · ${processing.length} processing` : 'Counts pending backend — BE-070'}</Badge>
+            <Badge tone="warning">{ordersKnown ? `${pending.length} pending · ${processing.length} processing` : '0 pending'}</Badge>
           </div>
           <div className="queue-grid">
             {[...pending, ...processing].map((order) => (
@@ -202,7 +202,7 @@ function OrdersView({ view }: { view: View }) {
             {!pending.length && !processing.length && (
               ordersKnown
                 ? <EmptyState title="No pending orders" description="New orders waiting for confirmation will appear here." />
-                : <EmptyState title="Orders not available yet" description="BE-070 (see docs/BACKEND_EXPECTATIONS.md)" />
+                : <EmptyState title="No orders found" description="Customer orders will appear here." />
             )}
           </div>
         </Panel>
@@ -212,7 +212,7 @@ function OrdersView({ view }: { view: View }) {
         <Panel flush>
           <div className="table-toolbar">
             <span className="toolbar-copy">Approve returns and queue refunds for Finance processing.</span>
-            <Badge tone="warning">{data.returns.length ? `${data.returns.filter((r) => r.status === 'requested').length} awaiting decision` : 'Pending backend — BE-075'}</Badge>
+            <Badge tone="warning">{data.returns.length ? `${data.returns.filter((r) => r.status === 'requested').length} awaiting decision` : '0 awaiting decision'}</Badge>
           </div>
           {data.returns.length ? (
             <div className="table-wrap">
@@ -242,9 +242,9 @@ function OrdersView({ view }: { view: View }) {
               </table>
             </div>
           ) : (
-            <EmptyState title="Returns not available yet" description="BE-075 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="No return requests" description="Customer return requests will appear here." />
           )}
-          <p className="panel-note panel-note-pad">Approving a return requests the backend to queue a refund for Finance (BE-076). Refund execution is handled on the Finance page (BE-090).</p>
+          <p className="panel-note panel-note-pad">Approving a return queues a refund for Finance to process.</p>
         </Panel>
       )}
 
@@ -252,7 +252,7 @@ function OrdersView({ view }: { view: View }) {
         <Panel flush>
           <div className="table-toolbar">
             <span className="toolbar-copy">Resolve buyer ↔ seller disputes with a written outcome.</span>
-            <Badge tone="danger">{openDisputes.length ? `${openDisputes.length} open` : 'Pending backend — BE-078'}</Badge>
+            <Badge tone="danger">{openDisputes.length ? `${openDisputes.length} open` : '0 open'}</Badge>
           </div>
           {data.disputes.length ? (
             <div className="table-wrap">
@@ -280,7 +280,7 @@ function OrdersView({ view }: { view: View }) {
               </table>
             </div>
           ) : (
-            <EmptyState title="Disputes not available yet" description="BE-078 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="No open disputes" description="Escalated buyer–vendor disputes will appear here." />
           )}
         </Panel>
       )}
@@ -288,7 +288,7 @@ function OrdersView({ view }: { view: View }) {
       <ConfirmModal
         open={Boolean(cancelTarget)}
         title="Cancel this order?"
-        description={cancelTarget ? `${cancelTarget.reference} for ${cancelTarget.customer} will be cancelled. Cancellation is recorded through the backend — BE-074 (see docs/BACKEND_EXPECTATIONS.md).` : ''}
+        description={cancelTarget ? `${cancelTarget.reference} for ${cancelTarget.customer} will be cancelled.` : ''}
         confirmLabel="Cancel order"
         onConfirm={cancelOrder}
         onClose={() => setCancelTarget(null)}
@@ -365,9 +365,9 @@ export function OrderDetailPage() {
         <PageHeader title="Order detail" subtitle="Choose an order to see its full detail and fulfilment path." />
         <Panel flush>
           {selectedId ? (
-            <EmptyState title="Order not found" description="Order not available yet — BE-071 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="Order not found" description="No order matches the selected reference." />
           ) : (
-            <EmptyState title="Orders not available yet" description="BE-070 (see docs/BACKEND_EXPECTATIONS.md)" />
+            <EmptyState title="No orders found" description="Customer orders will appear here." />
           )}
         </Panel>
       </div>
@@ -422,7 +422,7 @@ export function OrderDetailPage() {
             })}
           </div>
           {order.fulfilment !== 'cancelled' && order.fulfilment !== 'delivered' && (
-            <p className="panel-note"><Truck size={13} aria-hidden="true" /> Status changes are recorded through the backend — BE-072 / BE-073 (see docs/BACKEND_EXPECTATIONS.md).</p>
+            <p className="panel-note"><Truck size={13} aria-hidden="true" /> Status changes are recorded immediately.</p>
           )}
         </Panel>
       </section>
@@ -430,7 +430,7 @@ export function OrderDetailPage() {
       <ConfirmModal
         open={Boolean(cancelTarget)}
         title="Cancel this order?"
-        description={cancelTarget ? `${cancelTarget.reference} for ${cancelTarget.customer} will be cancelled. Cancellation is recorded through the backend — BE-074 (see docs/BACKEND_EXPECTATIONS.md).` : ''}
+        description={cancelTarget ? `${cancelTarget.reference} for ${cancelTarget.customer} will be cancelled.` : ''}
         confirmLabel="Cancel order"
         onConfirm={cancelOrder}
         onClose={() => setCancelTarget(null)}

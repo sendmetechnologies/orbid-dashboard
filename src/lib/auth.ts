@@ -6,6 +6,7 @@ export interface AdminSession {
   email: string;
   roles: RoleKey[];
   isSuperAdmin: boolean;
+  needsPassword: boolean;
 }
 
 export type AuthResult =
@@ -23,6 +24,11 @@ const ADMIN_ROLES: RoleKey[] = [
   'chinese_manager',
 ];
 
+export function detectInviteOrRecoveryHash(): boolean {
+  const hash = window.location.hash || '';
+  return /(?:^|[#&?])type=(?:invite|recovery)(?:&|$)/.test(hash);
+}
+
 function normalizeRoles(raw: unknown, isSuperAdmin: boolean): RoleKey[] {
   const fromRpc = Array.isArray(raw)
     ? raw.map((r) => (typeof r === 'string' ? r : (r as { role?: string })?.role)).filter(Boolean) as string[]
@@ -35,11 +41,11 @@ function normalizeRoles(raw: unknown, isSuperAdmin: boolean): RoleKey[] {
   return [...roles];
 }
 
-export async function fetchAdminSession(userId: string, email: string): Promise<AuthResult> {
+export async function fetchAdminSession(userId: string, email: string, needsPassword = false): Promise<AuthResult> {
   if (!supabase) return { ok: false, error: 'Auth is not configured for this environment.' };
   const { data, error } = await supabase.rpc('get_my_admin_roles');
   if (error) {
-    return { ok: false, error: `Admin role check failed (BE-003): ${error.message}` };
+    return { ok: false, error: `Admin role check failed: ${error.message}` };
   }
   const rows = (data ?? []) as { role?: string; is_super_admin?: boolean }[];
   const isSuperAdmin = rows.some((r) => r.is_super_admin === true) || rows.some((r) => r.role === 'super_admin');
@@ -48,7 +54,7 @@ export async function fetchAdminSession(userId: string, email: string): Promise<
     await supabase.auth.signOut();
     return { ok: false, error: 'This account does not have admin access.' };
   }
-  return { ok: true, session: { userId, email, roles, isSuperAdmin } };
+  return { ok: true, session: { userId, email, roles, isSuperAdmin, needsPassword } };
 }
 
 export async function signInWithPassword(email: string, password: string): Promise<AuthResult> {
@@ -57,7 +63,8 @@ export async function signInWithPassword(email: string, password: string): Promi
   if (error || !data.user) {
     return { ok: false, error: error?.message ?? 'Sign in failed.' };
   }
-  return fetchAdminSession(data.user.id, data.user.email ?? email);
+  const needsPassword = Boolean(data.user.user_metadata?.invited_needs_password);
+  return fetchAdminSession(data.user.id, data.user.email ?? email, needsPassword);
 }
 
 export async function signOutRemote(): Promise<void> {
@@ -66,9 +73,21 @@ export async function signOutRemote(): Promise<void> {
 
 export async function restoreSession(): Promise<AdminSession | null> {
   if (!supabase) return null;
+  const hashNeedsPassword = detectInviteOrRecoveryHash();
   const { data } = await supabase.auth.getSession();
   const user = data.session?.user;
   if (!user) return null;
-  const result = await fetchAdminSession(user.id, user.email ?? '');
+  const needsPassword = hashNeedsPassword || Boolean(user.user_metadata?.invited_needs_password);
+  const result = await fetchAdminSession(user.id, user.email ?? '', needsPassword);
   return result.ok ? result.session : null;
+}
+
+export async function completeInvitePassword(password: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!supabase) return { ok: false, error: 'Auth is not configured for this environment.' };
+  const { error } = await supabase.auth.updateUser({
+    password,
+    data: { invited_needs_password: false },
+  });
+  if (error) return { ok: false, error: error.message };
+  return { ok: true };
 }

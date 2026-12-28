@@ -66,10 +66,10 @@ function TrustView({ view }: { view: View }) {
       {view === 'reviews' && (
         <>
           <div className="stat-row">
-            <StatCard label="Average rating" value="—" detail="Pending backend (BE-140)" tone="accent" />
-            <StatCard label="Flagged reviews" value="—" detail="Awaiting moderation · pending backend (BE-140)" tone="warning" />
-            <StatCard label="Hidden reviews" value="—" detail="Removed from storefront · pending backend (BE-140)" tone="danger" />
-            <StatCard label="Published reviews" value="—" detail="Visible on product pages · pending backend (BE-140)" tone="success" />
+            <StatCard label="Average rating" value="—" detail="No ratings yet" tone="accent" />
+            <StatCard label="Flagged reviews" value="—" detail="Awaiting moderation" tone="warning" />
+            <StatCard label="Hidden reviews" value="—" detail="Removed from storefront" tone="danger" />
+            <StatCard label="Published reviews" value="—" detail="Visible on product pages" tone="success" />
           </div>
 
           <Panel flush>
@@ -97,7 +97,7 @@ function TrustView({ view }: { view: View }) {
                   </tbody>
                 </table>
               </div>
-            ) : <EmptyState title="No reviews loaded" description="Customer reviews and moderation state arrive via BE-140 (trust.reviews) — pending backend connection. Reviews matching your search appear here." />}
+            ) : <EmptyState title="No reviews found" description="Customer reviews and moderation records will appear here." />}
           </Panel>
         </>
       )}
@@ -114,7 +114,7 @@ function TrustView({ view }: { view: View }) {
               </div>
             </Panel>
           ))}
-          {!data.reportedVendors.length && <Panel><EmptyState title="No reported vendors loaded" description="Reports raised against vendors arrive via BE-142 (trust.reportedVendors) — pending backend connection." /></Panel>}
+          {!data.reportedVendors.length && <Panel><EmptyState title="No reported vendors" description="Reports raised against vendors will appear here." /></Panel>}
         </div>
       )}
 
@@ -124,7 +124,7 @@ function TrustView({ view }: { view: View }) {
             <div className="satisfaction-top">
               <div className="satisfaction-score">
                 <strong>—</strong>
-                <span>Rating distribution pending backend (BE-144)</span>
+                <span>No rating distribution data yet</span>
               </div>
               <div className="rating-bars">
                 {[5, 4, 3, 2, 1].map((stars) => (
@@ -141,7 +141,7 @@ function TrustView({ view }: { view: View }) {
               <div><span>Negative reviews (1–2★)</span><strong>—</strong></div>
               <div><span>Tickets resolved</span><strong>—</strong></div>
             </div>
-            <div className="notice notice-info"><Search size={14} aria-hidden="true" /> Satisfaction metrics arrive via BE-144 (trust.satisfaction) — pending backend connection.</div>
+            <div className="notice notice-info"><Search size={14} aria-hidden="true" /> Satisfaction metrics update as customer reviews and support tickets are resolved.</div>
           </Panel>
           <Panel title="Satisfaction watch" subtitle="Signals that need attention">
             <ul className="simple-list">
@@ -151,7 +151,7 @@ function TrustView({ view }: { view: View }) {
               <li><span>Vendors under investigation</span><strong>{formatCount(null)}</strong></li>
               <li><span>Average order value in disputes</span><strong>{formatNaira(null)}</strong></li>
             </ul>
-            <div className="notice notice-warning"><Search size={14} aria-hidden="true" /> Supporting queues arrive via BE-140, BE-142, BE-065 and BE-078 — pending backend connection.</div>
+            <div className="notice notice-warning"><Search size={14} aria-hidden="true" /> Review, vendor report, support, and dispute queues feed this summary.</div>
           </Panel>
         </section>
       )}

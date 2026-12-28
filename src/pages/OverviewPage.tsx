@@ -53,21 +53,21 @@ export function OverviewPage() {
           title="Total sales and revenue"
           subtitle="Last 30 days · order volume and platform commission"
           className="revenue-panel"
-          actions={<Badge tone={fin ? 'success' : 'neutral'}>{fin ? 'Live · 30d' : 'Pending backend'}</Badge>}
+          actions={<Badge tone={fin ? 'success' : 'neutral'}>{fin ? 'Live · 30d' : 'No data'}</Badge>}
         >
           <div className="revenue-metrics">
             <div>
               <span className="metric-label">Total sales (GMV)</span>
               <strong className="metric-xl">{formatNaira(fin?.gmv ?? null)}</strong>
               <span className="metric-delta muted">
-                {fin ? `${formatCount(fin.orderCount)} orders · ${formatCount(fin.unitsSold)} units` : 'pending backend'}
+                {fin ? `${formatCount(fin.orderCount)} orders · ${formatCount(fin.unitsSold)} units` : 'No orders in period'}
               </span>
             </div>
             <div>
               <span className="metric-label">Platform revenue</span>
               <strong className="metric-lg">{formatNaira(fin?.commissionEarned ?? null)}</strong>
               <span className="metric-delta muted">
-                {fin ? `Net sales: ${formatNaira(fin.netSales)}` : 'pending backend'}
+                {fin ? `Net sales: ${formatNaira(fin.netSales)}` : 'No commission recorded'}
               </span>
             </div>
             <div className="revenue-window">
@@ -87,7 +87,7 @@ export function OverviewPage() {
           ) : (
             <EmptyState
               title="No sales data yet"
-              description={fin ? 'Zero funded orders recorded in the last 30 days.' : 'Sales and revenue load through BE-010 once the backend is connected.'}
+              description={fin ? 'Zero funded orders recorded in the last 30 days.' : 'Sales and revenue data will appear here.'}
             />
           )}
         </Panel>
@@ -96,7 +96,7 @@ export function OverviewPage() {
           <Panel title="Registered customers" actions={<Users size={17} aria-hidden="true" />}>
             <div className="side-strong-row">
               <strong className="metric-lg">{formatCount(cust?.totalRegisteredBuyers ?? null)}</strong>
-              <Badge tone={cust ? 'success' : 'neutral'}>{cust ? 'Live' : 'pending backend'}</Badge>
+              <Badge tone={cust ? 'success' : 'neutral'}>{cust ? 'Live' : 'No data'}</Badge>
             </div>
             {cust ? (
               <div className="inline-metrics">
@@ -107,7 +107,7 @@ export function OverviewPage() {
             ) : (
               <EmptyState
                 title="No customer metrics yet"
-                description="Customer totals and growth load through BE-010 once the backend is connected."
+                description="Customer totals and growth metrics will appear here."
               />
             )}
           </Panel>
@@ -115,7 +115,7 @@ export function OverviewPage() {
           <Panel title="Registered vendors & sellers" actions={<Store size={17} aria-hidden="true" />}>
             <div className="side-strong-row">
               <strong className="metric-lg">{formatCount(totalVendorCount)}</strong>
-              <Badge tone={hasVendors ? 'success' : 'neutral'}>{hasVendors ? 'Live' : 'pending backend'}</Badge>
+              <Badge tone={hasVendors ? 'success' : 'neutral'}>{hasVendors ? 'Live' : 'No data'}</Badge>
             </div>
             <div className="inline-metrics">
               <div><span>{hasVendorQueue ? 'Active' : 'Verified (30d)'}</span><strong>{formatCount(hasVendors ? activeVendors : null)}</strong></div>
@@ -125,7 +125,7 @@ export function OverviewPage() {
             {!hasVendors && (
               <EmptyState
                 title="No vendor metrics yet"
-                description="Vendor totals and status counts load through BE-010 once the backend is connected."
+                description="Vendor totals and status counts will appear here."
               />
             )}
           </Panel>
@@ -153,7 +153,7 @@ export function OverviewPage() {
             ) : (
               <EmptyState
                 title="No order health data yet"
-                description={fin ? 'Zero orders recorded in the last 30 days.' : 'Order-health totals load through BE-010 once the backend is connected.'}
+                description={fin ? 'Zero orders recorded in the last 30 days.' : 'Order-health totals will appear here.'}
               />
             )}
           </div>
@@ -164,20 +164,20 @@ export function OverviewPage() {
         <StatCard
           label="Checkouts tracked"
           value={formatCount(txTracked)}
-          detail={fin ? `${fin.checkoutPaidCount} paid · ${fin.checkoutFailedCount} failed` : 'pending backend · BE-010'}
+          detail={fin ? `${fin.checkoutPaidCount} paid · ${fin.checkoutFailedCount} failed` : 'No checkout data'}
           tone="info"
           icon={<Wallet size={15} />}
         />
         <StatCard
           label="Average order value"
           value={formatNaira(cust?.avgOrderValue ?? null)}
-          detail={cust ? `${cust.avgOrdersPerBuyer} orders/buyer · 30d` : 'pending backend · BE-010'}
+          detail={cust ? `${cust.avgOrdersPerBuyer} orders/buyer · 30d` : 'No buyer data'}
           tone="accent"
         />
         <StatCard
           label="Payouts completed"
           value={formatNaira(fin?.payoutsCompleted ?? null)}
-          detail={fin ? `${formatCount(fin.payoutCount)} payouts · 30d` : 'pending backend · BE-010'}
+          detail={fin ? `${formatCount(fin.payoutCount)} payouts · 30d` : 'No payouts recorded'}
           tone="success"
         />
       </div>
@@ -197,7 +197,7 @@ export function PlatformActivityPage() {
       <PageHeader
         title="Platform activity"
         subtitle="Recent operator activity and 30-day marketplace performance summaries."
-        actions={<Badge tone={hasSummary ? 'success' : 'neutral'}>{hasSummary ? 'Live · 30d' : 'Pending backend'}</Badge>}
+        actions={<Badge tone={hasSummary ? 'success' : 'neutral'}>{hasSummary ? 'Live · 30d' : 'No data'}</Badge>}
       />
 
       {hasSummary && (
@@ -239,7 +239,7 @@ export function PlatformActivityPage() {
         ) : (
           <EmptyState
             title="No operator audit events yet"
-            description="Operator audit events load through BE-011 once admin mutations are recorded."
+            description="Operator audit events will appear here as admin actions are performed."
           />
         )}
       </Panel>

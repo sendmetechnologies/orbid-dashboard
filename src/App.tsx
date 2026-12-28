@@ -2,6 +2,7 @@ import { AppProvider, useApp } from './state/store';
 import type { SectionKey } from './lib/types';
 import { AppShell, DeniedState } from './components/Layout';
 import { LoginPage } from './pages/LoginPage';
+import { SetPasswordPage } from './pages/SetPasswordPage';
 import { OverviewPage, PlatformActivityPage } from './pages/OverviewPage';
 import { ProductCataloguePage, ProductApprovalsPage, CategoriesPage } from './pages/ProductsPage';
 import { VendorDirectoryPage, VendorVerificationPage, VendorComplaintsPage, VendorProductsPage } from './pages/VendorsPage';
@@ -88,6 +89,10 @@ function Root() {
 
   if (!signedIn || section === 'login') {
     return <LoginPage />;
+  }
+
+  if (section === 'set-password') {
+    return <SetPasswordPage />;
   }
 
   const allowed = allowedSections.includes(section);

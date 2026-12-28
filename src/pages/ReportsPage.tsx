@@ -20,12 +20,12 @@ const VIEW_EXPECTATION = {
 } as const;
 
 const VIEW_EMPTY_COPY: Record<View, string> = {
-  sales: 'Sales figures load through BE-150 once the backend is connected.',
-  products: 'Best-seller and category rankings load through BE-151 once the backend is connected.',
-  vendors: 'Top-vendor rankings load through BE-152 once the backend is connected.',
-  customers: 'Customer growth data loads through BE-153 once the backend is connected.',
-  carts: 'Abandoned cart records load through BE-154 once the backend is connected.',
-  revenue: 'Revenue and commission analysis loads through BE-155 once the backend is connected.',
+  sales: 'No sales figures recorded for this period.',
+  products: 'No product sales recorded for this period.',
+  vendors: 'No vendor performance data recorded for this period.',
+  customers: 'No customer growth data recorded for this period.',
+  carts: 'No abandoned carts recorded for this period.',
+  revenue: 'No revenue and commission data recorded for this period.',
 };
 
 function ReportsView({ view }: { view: View }) {
@@ -106,10 +106,10 @@ function ReportsView({ view }: { view: View }) {
       {view === 'sales' && (
         <>
           <div className="stat-row">
-            <StatCard label="Gross merchandise value" value={formatNaira(fin?.gmv ?? null)} detail={fin ? `${PERIOD_LABEL[period]} · live` : 'pending backend'} tone="accent" />
-            <StatCard label="Tracked orders" value={formatCount(fin?.orderCount ?? null)} detail={fin ? `${formatCount(fin.unitsSold)} units sold` : 'pending backend'} tone="info" />
-            <StatCard label="Average order value" value={formatNaira(cust?.avgOrderValue ?? null)} detail={cust ? `${cust.avgOrdersPerBuyer} orders/buyer` : 'pending backend'} tone="success" />
-            <StatCard label="Net sales" value={formatNaira(fin?.netSales ?? null)} detail={fin ? `Refunded: ${formatNaira(fin.refundedValue)}` : 'pending backend'} tone="warning" />
+            <StatCard label="Gross merchandise value" value={formatNaira(fin?.gmv ?? null)} detail={fin ? `${PERIOD_LABEL[period]} · live` : 'No data in period'} tone="accent" />
+            <StatCard label="Tracked orders" value={formatCount(fin?.orderCount ?? null)} detail={fin ? `${formatCount(fin.unitsSold)} units sold` : 'No orders in period'} tone="info" />
+            <StatCard label="Average order value" value={formatNaira(cust?.avgOrderValue ?? null)} detail={cust ? `${cust.avgOrdersPerBuyer} orders/buyer` : 'No orders in period'} tone="success" />
+            <StatCard label="Net sales" value={formatNaira(fin?.netSales ?? null)} detail={fin ? `Refunded: ${formatNaira(fin.refundedValue)}` : 'No sales in period'} tone="warning" />
           </div>
           <section className="split-grid">
             <Panel title="Sales trend" subtitle={`${PERIOD_LABEL[period]} order volume`}>
@@ -236,9 +236,9 @@ function ReportsView({ view }: { view: View }) {
         <Panel>
           <EmptyState title="No abandoned carts yet" description={VIEW_EMPTY_COPY.carts} />
           <div className="tx-foot tx-foot-pad">
-            <StatCard label="Abandoned cart value" value={formatNaira(null)} detail="pending backend · BE-154" tone="warning" />
-            <StatCard label="Expired checkouts" value={formatCount(fin?.checkoutExpiredCount ?? null)} detail={fin ? `${PERIOD_LABEL[period]} · live` : 'pending backend'} tone="accent" />
-            <StatCard label="Failed checkouts" value={formatCount(fin?.checkoutFailedCount ?? null)} detail={fin ? `${PERIOD_LABEL[period]} · live` : 'pending backend'} tone="info" />
+            <StatCard label="Abandoned cart value" value={formatNaira(null)} detail="Not tracked separately" tone="warning" />
+            <StatCard label="Expired checkouts" value={formatCount(fin?.checkoutExpiredCount ?? null)} detail={fin ? `${PERIOD_LABEL[period]} · live` : 'No data in period'} tone="accent" />
+            <StatCard label="Failed checkouts" value={formatCount(fin?.checkoutFailedCount ?? null)} detail={fin ? `${PERIOD_LABEL[period]} · live` : 'No data in period'} tone="info" />
           </div>
         </Panel>
       )}

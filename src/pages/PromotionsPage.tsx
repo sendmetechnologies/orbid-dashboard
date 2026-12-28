@@ -217,7 +217,7 @@ function PromotionsView({ view }: { view: View }) {
                 </tbody>
               </table>
             </div>
-          ) : <EmptyState title="No coupons loaded" description="Coupons and discount codes arrive via BE-120 (promotions.coupons) — pending backend connection." />}
+          ) : <EmptyState title="No coupons yet" description="Create a discount code to offer promotional savings." />}
         </Panel>
       )}
 
@@ -249,7 +249,7 @@ function PromotionsView({ view }: { view: View }) {
                 </tbody>
               </table>
             </div>
-          ) : <EmptyState title="No campaigns loaded" description="Seller promotional campaigns arrive via BE-123 (promotions.campaigns) — pending backend connection." />}
+          ) : <EmptyState title="No campaigns yet" description="Seller promotional campaigns will appear here." />}
         </Panel>
       )}
 
@@ -271,7 +271,7 @@ function PromotionsView({ view }: { view: View }) {
               </article>
             ))}
           </div>
-        ) : <Panel><EmptyState title="No homepage banners loaded" description="Homepage banners arrive via BE-126 (promotions.banners) — pending backend connection." /></Panel>
+        ) : <Panel><EmptyState title="No homepage banners yet" description="Add a homepage banner to highlight seasonal promotions." /></Panel>
       )}
 
       {view === 'features' && (
@@ -288,7 +288,7 @@ function PromotionsView({ view }: { view: View }) {
                   </li>
                 ))}
               </ul>
-            ) : <EmptyState title="No products loaded" description="Products eligible for featuring arrive via BE-129 (promotions.features) — pending backend connection." />}
+            ) : <EmptyState title="No products found" description="Products eligible for featuring will appear here." />}
           </Panel>
           <Panel title="Featured vendors" subtitle="Seller spotlights shown on the marketplace">
             {data.vendors.filter((v) => v.status === 'active').length ? (
@@ -305,7 +305,7 @@ function PromotionsView({ view }: { view: View }) {
                   );
                 })}
               </ul>
-            ) : <EmptyState title="No vendors loaded" description="Vendors eligible for featuring arrive via BE-129 (promotions.features) — pending backend connection." />}
+            ) : <EmptyState title="No vendors found" description="Vendors eligible for featuring will appear here." />}
           </Panel>
         </section>
       )}
@@ -329,13 +329,13 @@ function PromotionsView({ view }: { view: View }) {
                 </tbody>
               </table>
             </div>
-          ) : <EmptyState title="No flash sales loaded" description="The flash sale schedule arrives via BE-132 (promotions.flashSales) — pending backend connection." />}
+          ) : <EmptyState title="No flash sales scheduled" description="Create a flash sale window to feature limited-time deals." />}
         </Panel>
       )}
 
       {view === 'notifications' && (
         <section className="split-grid">
-          <Panel title="Send promotional notification" subtitle="Sends route through BE-135 (promotions.sendNotification)">
+          <Panel title="Send promotional notification" subtitle="Broadcast an update to buyers or vendors">
             <form className="stack-form" onSubmit={sendNotification}>
               <Field label="Title" htmlFor="notif-title"><TextInput id="notif-title" value={notifForm.title} onChange={(e) => setNotifForm({ ...notifForm, title: e.target.value })} placeholder="e.g. Detty December weekend deals" /></Field>
               <FormRow>
@@ -374,7 +374,7 @@ function PromotionsView({ view }: { view: View }) {
                   </tbody>
                 </table>
               </div>
-            ) : <EmptyState title="No notifications sent" description="Sent notification history arrives via BE-134 (promotions.notifications) — pending backend connection." />}
+            ) : <EmptyState title="No notifications sent" description="Sent promotional notifications will appear here." />}
           </Panel>
         </section>
       )}
@@ -390,7 +390,7 @@ function PromotionsView({ view }: { view: View }) {
               <Field label="Minimum qualifying order (₦)" htmlFor="ref-min"><TextInput id="ref-min" type="number" min="0" value={referralConfig.minOrder} onChange={(e) => setReferralConfig({ ...referralConfig, minOrder: e.target.value })} placeholder="e.g. 25000" /></Field>
               <Button type="submit" variant="primary">Save referral programme</Button>
             </form>
-            <div className="notice notice-info"><Megaphone size={14} aria-hidden="true" /> Current referral settings load via BE-136 and changes are saved through BE-138 (promotions.updateReferralConfig) — pending backend connection.</div>
+            <div className="notice notice-info"><Megaphone size={14} aria-hidden="true" /> Referral reward changes apply immediately to new signups.</div>
           </Panel>
           <Panel title="Referral activity" subtitle="Recent referral records and reward status" flush>
             {data.referrals.length ? (
@@ -411,12 +411,12 @@ function PromotionsView({ view }: { view: View }) {
                   </tbody>
                 </table>
               </div>
-            ) : <EmptyState title="No referral activity loaded" description="Referral records and rewards arrive via BE-136 (promotions.referrals) — pending backend connection." />}
+            ) : <EmptyState title="No referral activity yet" description="Referral records and rewards will appear here." />}
           </Panel>
         </section>
       )}
 
-      <Modal open={couponOpen} title="Create coupon" subtitle="Discount code · saved through BE-121" onClose={() => setCouponOpen(false)} footer={<><Button variant="ghost" onClick={() => setCouponOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="coupon-form">Create coupon</Button></>}>
+      <Modal open={couponOpen} title="Create coupon" subtitle="Add a new discount code" onClose={() => setCouponOpen(false)} footer={<><Button variant="ghost" onClick={() => setCouponOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="coupon-form">Create coupon</Button></>}>
         <form id="coupon-form" onSubmit={addCoupon} className="form-grid">
           <Field label="Coupon code" htmlFor="cp-code"><TextInput id="cp-code" value={couponForm.code} onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value })} placeholder="e.g. NEWYEAR15" /></Field>
           <FormRow>
@@ -431,7 +431,7 @@ function PromotionsView({ view }: { view: View }) {
         </form>
       </Modal>
 
-      <Modal open={campaignOpen} title="New promotional campaign" subtitle="Campaign setup · saved through BE-124" onClose={() => setCampaignOpen(false)} footer={<><Button variant="ghost" onClick={() => setCampaignOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="campaign-form">Create campaign</Button></>}>
+      <Modal open={campaignOpen} title="New promotional campaign" subtitle="Configure campaign dates and budget" onClose={() => setCampaignOpen(false)} footer={<><Button variant="ghost" onClick={() => setCampaignOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="campaign-form">Create campaign</Button></>}>
         <form id="campaign-form" onSubmit={addCampaign} className="form-grid">
           <Field label="Campaign name" htmlFor="ad-name"><TextInput id="ad-name" value={campaignForm.name} onChange={(e) => setCampaignForm({ ...campaignForm, name: e.target.value })} placeholder="e.g. New Year home refresh" /></Field>
           <FormRow>
@@ -445,7 +445,7 @@ function PromotionsView({ view }: { view: View }) {
         </form>
       </Modal>
 
-      <Modal open={bannerOpen} title="Add homepage banner" subtitle="Customer-facing banner · saved through BE-127" onClose={() => setBannerOpen(false)} footer={<><Button variant="ghost" onClick={() => setBannerOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="banner-form">Add banner</Button></>}>
+      <Modal open={bannerOpen} title="Add homepage banner" subtitle="Customer-facing homepage banner" onClose={() => setBannerOpen(false)} footer={<><Button variant="ghost" onClick={() => setBannerOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="banner-form">Add banner</Button></>}>
         <form id="banner-form" onSubmit={addBanner} className="form-grid">
           <Field label="Title" htmlFor="bn-title"><TextInput id="bn-title" value={bannerForm.title} onChange={(e) => setBannerForm({ ...bannerForm, title: e.target.value })} placeholder="e.g. January essentials" /></Field>
           <Field label="Subtitle" htmlFor="bn-sub"><TextInput id="bn-sub" value={bannerForm.subtitle} onChange={(e) => setBannerForm({ ...bannerForm, subtitle: e.target.value })} placeholder="Short supporting line" /></Field>
@@ -456,7 +456,7 @@ function PromotionsView({ view }: { view: View }) {
         </form>
       </Modal>
 
-      <Modal open={flashOpen} title="Create flash sale" subtitle="Time-limited sale window · saved through BE-133" onClose={() => setFlashOpen(false)} footer={<><Button variant="ghost" onClick={() => setFlashOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="flash-form">Schedule flash sale</Button></>}>
+      <Modal open={flashOpen} title="Create flash sale" subtitle="Schedule a time-limited sale window" onClose={() => setFlashOpen(false)} footer={<><Button variant="ghost" onClick={() => setFlashOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="flash-form">Schedule flash sale</Button></>}>
         <form id="flash-form" onSubmit={addFlashSale} className="form-grid">
           <Field label="Flash sale title" htmlFor="fs-title"><TextInput id="fs-title" value={flashForm.title} onChange={(e) => setFlashForm({ ...flashForm, title: e.target.value })} placeholder="e.g. New Year gadget rush" /></Field>
           <FormRow>
