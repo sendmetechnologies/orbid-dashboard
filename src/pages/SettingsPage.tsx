@@ -233,6 +233,19 @@ export function AdminAccountsPage() {
     setDisableTarget(null);
   };
 
+  const resendInvite = (admin: AdminAccount) => {
+    if (!admin.email || admin.email === '—') {
+      toast('Admin email is required to resend an invite.', 'danger');
+      return;
+    }
+    void attempt('Resend admin invite', 'BE-171', () => backend.settings.resendAdminInvite({
+      id: admin.id,
+      email: admin.email,
+      name: admin.name,
+      role: admin.role,
+    }));
+  };
+
   return (
     <div className="page">
       <PageHeader
@@ -248,7 +261,15 @@ export function AdminAccountsPage() {
               <tbody>
                 {data.admins.map((admin) => (
                   <tr key={admin.assignmentKey ?? `${admin.id}:${admin.role}`}>
-                    <td><strong>{admin.name}</strong><span className="muted block mono">{admin.id}</span></td>
+                    <td>
+                      <strong>{admin.name}</strong>
+                      <span className="muted block mono">{admin.id}</span>
+                      {admin.wasInvited && (
+                        <span className="muted block">
+                          {admin.inviteAccepted ? 'Invite accepted' : 'Invite pending'}
+                        </span>
+                      )}
+                    </td>
                     <td>{admin.email}</td>
                     <td>
                       <Select value={admin.role} onChange={(e) => changeAdminRole(admin, e.target.value as AdminAccount['role'])} aria-label={`Role for ${admin.name}`}>
@@ -259,7 +280,12 @@ export function AdminAccountsPage() {
                     </td>
                     <td>{admin.lastActive}</td>
                     <td><Badge tone={admin.status === 'active' ? 'success' : 'danger'} dot>{admin.status}</Badge></td>
-                    <td><Button variant="ghost" size="sm" onClick={() => setDisableTarget(admin)}>{admin.status === 'active' ? 'Disable' : 'Enable'}</Button></td>
+                    <td className="align-right">
+                      <div className="row-actions">
+                        <Button variant="ghost" size="sm" onClick={() => resendInvite(admin)}>Resend invite</Button>
+                        <Button variant="ghost" size="sm" onClick={() => setDisableTarget(admin)}>{admin.status === 'active' ? 'Disable' : 'Enable'}</Button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>

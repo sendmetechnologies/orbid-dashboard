@@ -510,6 +510,9 @@ export interface AdminAccount {
   role: RoleKey | 'accountant';
   status: 'active' | 'disabled';
   lastActive: string;
+  wasInvited?: boolean;
+  inviteAccepted?: boolean;
+  invitedAt?: string;
 }
 export interface FaqRecord {
   id: string;

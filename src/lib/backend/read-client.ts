@@ -653,6 +653,14 @@ export function mapAdminAccounts(rows: OrbidRow[] | null): AdminAccount[] {
     const revoked = r.revoked_at !== null && r.revoked_at !== undefined && str(r.revoked_at) !== '';
     const bannedUntil = r.banned_until ? Date.parse(str(r.banned_until)) : NaN;
     const isBanned = Number.isFinite(bannedUntil) && bannedUntil > Date.now();
+    const lastSignIn = str(r.last_sign_in_at);
+    const createdAt = str(r.created_at);
+    const invitedAt = str(r.invited_at);
+    const wasInvited = Boolean(r.was_invited) || Boolean(invitedAt);
+    const inviteAccepted =
+      r.invite_accepted !== undefined
+        ? Boolean(r.invite_accepted)
+        : Boolean(r.email_confirmed_at || r.last_sign_in_at);
     return {
       id: str(r.user_id),
       assignmentKey: `${str(r.user_id)}:${role}`,
@@ -660,7 +668,10 @@ export function mapAdminAccounts(rows: OrbidRow[] | null): AdminAccount[] {
       email: email || '—',
       role,
       status: revoked || isBanned ? 'disabled' : 'active',
-      lastActive: str(r.created_at) ? str(r.created_at).slice(0, 10) : '—',
+      lastActive: lastSignIn ? lastSignIn.slice(0, 10) : (createdAt ? createdAt.slice(0, 10) : '—'),
+      wasInvited,
+      inviteAccepted,
+      invitedAt: invitedAt ? invitedAt.slice(0, 10) : undefined,
     };
   });
 }

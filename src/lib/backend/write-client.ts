@@ -1148,6 +1148,40 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
         }
       },
 
+      async resendAdminInvite(admin: { id: string; email: string; name?: string; role?: AdminAccount['role'] }): Promise<BackendResult<AdminAccount>> {
+        if (!supabase) return unavailableBackend.settings.resendAdminInvite(admin);
+        try {
+          const { data, error } = await supabase.functions.invoke('admin-manage-user', {
+            body: {
+              action: 'resend_invite',
+              user_id: admin.id,
+              email: admin.email.trim().toLowerCase(),
+              full_name: admin.name?.trim() || undefined,
+              role: admin.role,
+            },
+          });
+          if (error) return failLive('BE-171', await unwrapFunctionError(error, 'Failed to resend admin invite.'));
+          const payload = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+          if (payload.success === false) {
+            return failLive('BE-171', String(payload.error || 'Failed to resend admin invite.'));
+          }
+          await refresh('settings');
+          return {
+            ok: true,
+            data: {
+              id: admin.id,
+              name: admin.name ?? '',
+              email: admin.email,
+              role: admin.role ?? 'support_admin',
+              status: 'active',
+              lastActive: new Date().toISOString().slice(0, 10),
+            },
+          };
+        } catch (e) {
+          return failLive('BE-171', e instanceof Error ? e.message : 'Failed to resend admin invite.');
+        }
+      },
+
       async setAdminStatus(id: string, status: AdminAccount['status']): Promise<BackendResult<AdminAccount>> {
         if (!supabase) return unavailableBackend.settings.setAdminStatus(id, status);
         try {
