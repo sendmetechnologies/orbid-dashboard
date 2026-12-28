@@ -223,6 +223,7 @@ export const unavailableBackend: BackendAdapter = {
     adminAccounts: () => ok<AdminAccount[]>('BE-170'),
     createAdmin: (_input: AdminInput) => ok<AdminAccount>('BE-171'),
     resendAdminInvite: (_admin: { id: string; email: string; name?: string; role?: AdminAccount['role'] }) => ok<AdminAccount>('BE-171'),
+    grantAdminRole: (_id: string, _role: AdminAccount['role']) => ok<AdminAccount>('BE-172'),
     updateAdminRole: (_id: string, _role: AdminAccount['role'], _previousRole?: AdminAccount['role']) => ok<AdminAccount>('BE-172'),
     setAdminStatus: (_id: string, _status: AdminAccount['status']) => ok<AdminAccount>('BE-173'),
     permissionMatrix: () => ok<{ role: RoleKey; sections: SectionKey[] }[]>('BE-174'),

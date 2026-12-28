@@ -471,6 +471,7 @@ export interface BackendAdapter {
     adminAccounts(): Promise<BackendResult<AdminAccount[]>>;
     createAdmin(input: AdminInput): Promise<BackendResult<AdminAccount>>;
     resendAdminInvite(admin: { id: string; email: string; name?: string; role?: AdminAccount['role'] }): Promise<BackendResult<AdminAccount>>;
+    grantAdminRole(id: string, role: AdminAccount['role']): Promise<BackendResult<AdminAccount>>;
     updateAdminRole(id: string, role: AdminAccount['role'], previousRole?: AdminAccount['role']): Promise<BackendResult<AdminAccount>>;
     setAdminStatus(id: string, status: AdminAccount['status']): Promise<BackendResult<AdminAccount>>;
     permissionMatrix(): Promise<BackendResult<{ role: RoleKey; sections: SectionKey[] }[]>>;

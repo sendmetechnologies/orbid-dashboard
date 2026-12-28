@@ -1214,6 +1214,29 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
         }
       },
 
+      async grantAdminRole(id: string, role: AdminAccount['role']): Promise<BackendResult<AdminAccount>> {
+        const mappedRole = role === 'accountant' ? 'finance_admin' : role;
+        const grantRes = await runRpc('BE-172', 'admin_set_role', {
+          p_target_user: id,
+          p_role: mappedRole,
+          p_grant: true,
+        });
+        if (!grantRes.ok) return grantRes;
+        await refresh('settings');
+        return {
+          ok: true,
+          data: {
+            id,
+            assignmentKey: `${id}:${mappedRole}`,
+            name: '',
+            email: '',
+            role: mappedRole,
+            status: 'active',
+            lastActive: new Date().toISOString().slice(0, 10),
+          },
+        };
+      },
+
       async updateAdminRole(
         id: string,
         role: AdminAccount['role'],

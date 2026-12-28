@@ -645,35 +645,36 @@ const VALID_ROLES = new Set<RoleKey>([
 
 export function mapAdminAccounts(rows: OrbidRow[] | null): AdminAccount[] {
   if (!Array.isArray(rows)) return [];
-  return rows.map((r) => {
-    const email = str(r.email);
-    const fullName = str(r.full_name);
-    const rawRole = str(r.role) as RoleKey;
-    const role: AdminAccount['role'] = VALID_ROLES.has(rawRole) ? rawRole : 'support_admin';
-    const revoked = r.revoked_at !== null && r.revoked_at !== undefined && str(r.revoked_at) !== '';
-    const bannedUntil = r.banned_until ? Date.parse(str(r.banned_until)) : NaN;
-    const isBanned = Number.isFinite(bannedUntil) && bannedUntil > Date.now();
-    const lastSignIn = str(r.last_sign_in_at);
-    const createdAt = str(r.created_at);
-    const invitedAt = str(r.invited_at);
-    const wasInvited = Boolean(r.was_invited) || Boolean(invitedAt);
-    const inviteAccepted =
-      r.invite_accepted !== undefined
-        ? Boolean(r.invite_accepted)
-        : Boolean(r.email_confirmed_at || r.last_sign_in_at);
-    return {
-      id: str(r.user_id),
-      assignmentKey: `${str(r.user_id)}:${role}`,
-      name: fullName || (email ? email.split('@')[0] : str(r.user_id).slice(0, 8)),
-      email: email || '—',
-      role,
-      status: revoked || isBanned ? 'disabled' : 'active',
-      lastActive: lastSignIn ? lastSignIn.slice(0, 10) : (createdAt ? createdAt.slice(0, 10) : '—'),
-      wasInvited,
-      inviteAccepted,
-      invitedAt: invitedAt ? invitedAt.slice(0, 10) : undefined,
-    };
-  });
+  return rows
+    .filter((r) => !(r.revoked_at !== null && r.revoked_at !== undefined && str(r.revoked_at) !== ''))
+    .map((r) => {
+      const email = str(r.email);
+      const fullName = str(r.full_name);
+      const rawRole = str(r.role) as RoleKey;
+      const role: AdminAccount['role'] = VALID_ROLES.has(rawRole) ? rawRole : 'support_admin';
+      const bannedUntil = r.banned_until ? Date.parse(str(r.banned_until)) : NaN;
+      const isBanned = Number.isFinite(bannedUntil) && bannedUntil > Date.now();
+      const lastSignIn = str(r.last_sign_in_at);
+      const createdAt = str(r.created_at);
+      const invitedAt = str(r.invited_at);
+      const wasInvited = Boolean(r.was_invited) || Boolean(invitedAt);
+      const inviteAccepted =
+        r.invite_accepted !== undefined
+          ? Boolean(r.invite_accepted)
+          : Boolean(r.email_confirmed_at || r.last_sign_in_at);
+      return {
+        id: str(r.user_id),
+        assignmentKey: `${str(r.user_id)}:${role}`,
+        name: fullName || (email ? email.split('@')[0] : str(r.user_id).slice(0, 8)),
+        email: email || '—',
+        role,
+        status: isBanned ? 'disabled' : 'active',
+        lastActive: lastSignIn ? lastSignIn.slice(0, 10) : (createdAt ? createdAt.slice(0, 10) : '—'),
+        wasInvited,
+        inviteAccepted,
+        invitedAt: invitedAt ? invitedAt.slice(0, 10) : undefined,
+      };
+    });
 }
 
 export async function readSummaryWindow(period: ReportPeriod = 'month', roles?: RoleKey[]): Promise<Partial<BackendSnapshot> | null> {

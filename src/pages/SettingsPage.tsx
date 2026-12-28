@@ -204,6 +204,8 @@ export function AdminAccountsPage() {
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminForm, setAdminForm] = useState({ name: '', email: '', role: 'product_admin' as AdminAccount['role'] });
   const [disableTarget, setDisableTarget] = useState<AdminAccount | null>(null);
+  const [grantTarget, setGrantTarget] = useState<AdminAccount | null>(null);
+  const [grantRoleValue, setGrantRoleValue] = useState<AdminAccount['role']>('super_admin');
 
   const roleLabel = (role: AdminAccount['role']) => role === 'accountant' ? 'Accountant (Finance Admin alias)' : ROLE_META[role].label;
 
@@ -222,7 +224,20 @@ export function AdminAccountsPage() {
   };
 
   const changeAdminRole = (admin: AdminAccount, role: AdminAccount['role']) => {
-    void attempt('Change admin role', 'BE-172', () => backend.settings.updateAdminRole(admin.id, role, admin.role));
+    void attempt('Upgrade admin role', 'BE-172', () => backend.settings.updateAdminRole(admin.id, role, admin.role));
+  };
+
+  const openGrantRole = (admin: AdminAccount) => {
+    setGrantTarget(admin);
+    const nextDefault = ROLE_ORDER.find((r) => r !== admin.role) ?? 'super_admin';
+    setGrantRoleValue(nextDefault);
+  };
+
+  const submitGrantRole = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!grantTarget) return;
+    const res = await attempt('Grant additional role', 'BE-172', () => backend.settings.grantAdminRole(grantTarget.id, grantRoleValue));
+    if (res.ok) setGrantTarget(null);
   };
 
   const toggleAdminStatus = () => {
@@ -282,6 +297,7 @@ export function AdminAccountsPage() {
                     <td><Badge tone={admin.status === 'active' ? 'success' : 'danger'} dot>{admin.status}</Badge></td>
                     <td className="align-right">
                       <div className="row-actions">
+                        <Button variant="ghost" size="sm" onClick={() => openGrantRole(admin)}>Add role</Button>
                         {admin.inviteAccepted ? (
                           <Badge tone="success">Invite accepted</Badge>
                         ) : (
@@ -317,6 +333,22 @@ export function AdminAccountsPage() {
             <Select id="adm-role" value={adminForm.role} onChange={(e) => setAdminForm({ ...adminForm, role: e.target.value as AdminAccount['role'] })}>
               {ROLE_ORDER.map((r) => <option key={r} value={r}>{ROLE_META[r].label} — {ROLE_META[r].responsibility}</option>)}
               <option value="accountant">Accountant (Finance Admin alias)</option>
+            </Select>
+          </Field>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(grantTarget)}
+        title={grantTarget ? `Add role for ${grantTarget.name}` : 'Add role'}
+        subtitle="Grant an additional admin role while keeping existing access"
+        onClose={() => setGrantTarget(null)}
+        footer={<><Button variant="ghost" onClick={() => setGrantTarget(null)}>Cancel</Button><Button variant="primary" type="submit" form="grant-role-form" loading={Boolean(busyLabel)}>Grant role</Button></>}
+      >
+        <form id="grant-role-form" onSubmit={submitGrantRole} className="form-grid">
+          <Field label="Role to grant" htmlFor="grant-role-select">
+            <Select id="grant-role-select" value={grantRoleValue} onChange={(e) => setGrantRoleValue(e.target.value as AdminAccount['role'])}>
+              {ROLE_ORDER.map((r) => <option key={r} value={r}>{ROLE_META[r].label} — {ROLE_META[r].responsibility}</option>)}
             </Select>
           </Field>
         </form>
