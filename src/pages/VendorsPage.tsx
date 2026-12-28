@@ -37,7 +37,7 @@ interface VendorForm {
 const CATEGORIES = ['Electronics', 'Fashion & fabrics', 'Home & living', 'Industrial & tools', 'Automobiles'];
 
 function VendorsView({ view }: { view: View }) {
-  const { data, backend, attempt, toast } = useApp();
+  const { data, backend, attempt, toast, busyLabel } = useApp();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [editTarget, setEditTarget] = useState<VendorRecord | null>(null);
@@ -410,7 +410,7 @@ function VendorsView({ view }: { view: View }) {
         title={editTarget ? `Edit ${editTarget.name}` : 'Edit vendor'}
         subtitle={editTarget ? `${editTarget.id} · changes save through BE-043 once the backend is connected` : ''}
         onClose={() => setEditTarget(null)}
-        footer={<><Button variant="ghost" onClick={() => setEditTarget(null)}>Cancel</Button><Button variant="primary" type="submit" form="vendor-edit-form">Save vendor</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setEditTarget(null)}>Cancel</Button><Button variant="primary" type="submit" form="vendor-edit-form" loading={Boolean(busyLabel)}>Save vendor</Button></>}
       >
         <form id="vendor-edit-form" onSubmit={saveEdit} className="form-grid">
           <Field label="Vendor name" htmlFor="ve-name"><TextInput id="ve-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
@@ -434,7 +434,7 @@ function VendorsView({ view }: { view: View }) {
         title="Register new vendor"
         subtitle="Admin-assisted seller registration · saved through BE-042 once the backend is connected"
         onClose={() => setRegisterOpen(false)}
-        footer={<><Button variant="ghost" onClick={() => setRegisterOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="vendor-register-form">Register vendor</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setRegisterOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="vendor-register-form" loading={Boolean(busyLabel)}>Register vendor</Button></>}
       >
         <form id="vendor-register-form" onSubmit={registerVendor} className="form-grid">
           <Field label="Vendor / business name" htmlFor="vr-name"><TextInput id="vr-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Kano Agro Traders" /></Field>

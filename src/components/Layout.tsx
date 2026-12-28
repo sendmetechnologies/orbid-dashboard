@@ -54,6 +54,7 @@ import {
 import { NAV_GROUPS, ROLE_META, SECTION_META, type NavGroup, type SectionKey } from '../lib/types';
 import { useApp } from '../state/store';
 import { Avatar, Button, cx } from './ui';
+import { OrbidOScreenLoader } from './OrbidOLoader';
 
 const PAGE_ICONS: Record<SectionKey, LucideIcon> = {
   overview: LayoutDashboard,
@@ -114,7 +115,7 @@ const PAGE_ICONS: Record<SectionKey, LucideIcon> = {
 };
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { section, navigate, roles, allowedSections, displayName, email, signOut, toasts, dismissToast } = useApp();
+  const { section, navigate, roles, allowedSections, displayName, email, signOut, toasts, dismissToast, busyLabel } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const allowed = allowedSections;
   const fallbackSection = allowed[0] ?? 'overview';
@@ -253,6 +254,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         ))}
       </div>
+      <OrbidOScreenLoader show={Boolean(busyLabel)} label={busyLabel ?? 'Working…'} showDelayMs={220} />
     </div>
   );
 }

@@ -31,7 +31,7 @@ const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
 };
 
 function OrdersView({ view }: { view: View }) {
-  const { data, backend, attempt, toast } = useApp();
+  const { data, backend, attempt, toast, busyLabel } = useApp();
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [cancelTarget, setCancelTarget] = useState<OrderRecord | null>(null);
@@ -299,7 +299,7 @@ function OrdersView({ view }: { view: View }) {
         title={disputeTarget ? `Resolve ${disputeTarget.reference}` : 'Resolve dispute'}
         subtitle={disputeTarget ? `${disputeTarget.orderRef} · ${disputeTarget.buyer} vs ${disputeTarget.vendor}` : ''}
         onClose={() => setDisputeTarget(null)}
-        footer={<><Button variant="ghost" onClick={() => setDisputeTarget(null)}>Cancel</Button><Button variant="primary" onClick={resolveDispute}>Resolve dispute</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setDisputeTarget(null)}>Cancel</Button><Button variant="primary" onClick={resolveDispute} loading={Boolean(busyLabel)}>Resolve dispute</Button></>}
       >
         {disputeTarget && (
           <>

@@ -25,7 +25,7 @@ type View = 'payments' | 'transactions' | 'settlements' | 'withdrawals' | 'refun
 const REPORT_PERIOD = 'December 2026';
 
 function FinanceView({ view }: { view: View }) {
-  const { data, backend, attempt } = useApp();
+  const { data, backend, attempt, busyLabel } = useApp();
   const [paymentQuery, setPaymentQuery] = useState('');
   const [txFilter, setTxFilter] = useState<'all' | PaymentRecord['status']>('all');
   const [refundTarget, setRefundTarget] = useState<RefundRecord | null>(null);
@@ -421,7 +421,7 @@ function FinanceView({ view }: { view: View }) {
         title={withdrawTarget?.action === 'approve' ? 'Approve withdrawal' : 'Reject withdrawal'}
         subtitle={withdrawTarget ? `${withdrawTarget.item.reference} · ${withdrawTarget.item.vendor} · ${formatNaira(withdrawTarget.item.amount)}` : ''}
         onClose={() => setWithdrawTarget(null)}
-        footer={<><Button variant="ghost" onClick={() => setWithdrawTarget(null)}>Cancel</Button><Button variant={withdrawTarget?.action === 'approve' ? 'primary' : 'danger'} onClick={decideWithdrawal}>{withdrawTarget?.action === 'approve' ? 'Approve withdrawal' : 'Reject withdrawal'}</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setWithdrawTarget(null)}>Cancel</Button><Button variant={withdrawTarget?.action === 'approve' ? 'primary' : 'danger'} onClick={decideWithdrawal} loading={Boolean(busyLabel)}>{withdrawTarget?.action === 'approve' ? 'Approve withdrawal' : 'Reject withdrawal'}</Button></>}
       >
         <Field label="Decision note (optional)" htmlFor="withdraw-note">
           <TextArea id="withdraw-note" rows={3} value={withdrawNote} onChange={(e) => setWithdrawNote(e.target.value)} placeholder="Add a note for the vendor and audit trail" />

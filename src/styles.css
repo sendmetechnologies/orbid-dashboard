@@ -193,10 +193,12 @@ p { margin: 0; }
   border-radius: var(--radius-md); border: 1px solid transparent;
   background: transparent; color: var(--text); font-size: 13px; font-weight: 600;
   cursor: pointer; white-space: nowrap; line-height: 1.1;
-  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform 90ms ease-out;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast), opacity var(--transition-fast), transform 90ms ease-out;
 }
-.btn:active { transform: translateY(1px); }
+.btn:hover:not(:disabled) { box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.btn.is-loading { opacity: 0.85; cursor: wait; transform: none; }
 .btn-primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
 .btn-primary:hover { background: var(--accent-hover); }
 .btn-secondary { background: var(--surface-2); color: var(--text); border-color: var(--border-strong); }
@@ -723,4 +725,35 @@ p { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+  .orbid-o-sweep { animation: none !important; stroke-dasharray: 100 101; opacity: 0.9; }
 }
+
+/* ── Orbid O loader — reusable waiting indicator ────────────────────────── */
+.orbid-o-loader { display: inline-block; color: var(--text); flex: none; }
+.orbid-o-loader svg { display: block; width: 100%; height: 100%; }
+.orbid-o-track { fill: none; stroke: currentColor; opacity: 0.16; }
+.orbid-o-sweep { fill: none; stroke: currentColor; stroke-width: 18; stroke-dasharray: 0 101; animation: orbid-o-sweep 1.8s cubic-bezier(.55,.08,.35,.95) infinite; }
+.orbid-o-dot { fill: #F2A93B; }
+@keyframes orbid-o-sweep {
+  0% { stroke-dasharray: 0 101; opacity: 1; }
+  72% { stroke-dasharray: 100 101; opacity: 1; }
+  84% { stroke-dasharray: 100 101; opacity: 1; }
+  94% { opacity: 0; }
+  100% { stroke-dasharray: 0 101; opacity: 0; }
+}
+.orbid-o-inline { margin-right: 2px; vertical-align: -2px; flex: none; }
+
+/* ── Screen loader — transparent layer + frosted glass popup ────────────── */
+.orbid-o-veil { position: fixed; inset: 0; z-index: 960; display: grid; place-items: center; background: transparent; pointer-events: none; opacity: 1; transition: opacity 0.25s ease; }
+.orbid-o-veil.is-out { opacity: 0; }
+.orbid-o-glass {
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 24px 34px; border-radius: 18px;
+  background: rgba(15, 23, 48, 0.78);
+  backdrop-filter: blur(12px) saturate(1.15);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 20px 55px rgba(0, 0, 0, 0.45);
+}
+.orbid-o-glass .orbid-o-loader { color: #ffffff; }
+.orbid-o-glass-label { font: 600 13px var(--font-sans, 'DM Sans', sans-serif); letter-spacing: 0.2px; color: var(--text); white-space: nowrap; }

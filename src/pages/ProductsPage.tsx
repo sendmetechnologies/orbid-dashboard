@@ -42,7 +42,7 @@ const emptyForm = (vendorId: string): ProductForm => ({
 });
 
 function ProductsView({ view }: { view: View }) {
-  const { data, backend, attempt, toast } = useApp();
+  const { data, backend, attempt, toast, busyLabel } = useApp();
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<'all' | ProductStatus>('all');
   const [formOpen, setFormOpen] = useState(false);
@@ -327,7 +327,7 @@ function ProductsView({ view }: { view: View }) {
                   {parents.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </Select>
               </Field>
-              <Button type="submit" variant="primary" icon={<FolderPlus size={15} />}>Create category</Button>
+              <Button type="submit" variant="primary" icon={<FolderPlus size={15} />} loading={Boolean(busyLabel)}>Create category</Button>
             </form>
             <div className="notice notice-info">Category changes are saved through BE-032/BE-033 (see docs/BACKEND_EXPECTATIONS.md) — nothing is stored until the backend is connected.</div>
           </Panel>
@@ -343,7 +343,7 @@ function ProductsView({ view }: { view: View }) {
         footer={
           <>
             <Button variant="ghost" onClick={() => setFormOpen(false)}>Cancel</Button>
-            <Button variant="primary" type="submit" form="product-form">{editing ? 'Save changes' : 'Add product'}</Button>
+            <Button variant="primary" type="submit" form="product-form" loading={Boolean(busyLabel)}>{editing ? 'Save changes' : 'Add product'}</Button>
           </>
         }
       >
@@ -406,7 +406,7 @@ function ProductsView({ view }: { view: View }) {
         footer={
           <>
             <Button variant="ghost" onClick={() => setRejectTarget(null)}>Cancel</Button>
-            <Button variant="danger" onClick={rejectProduct}>Reject product</Button>
+            <Button variant="danger" onClick={rejectProduct} loading={Boolean(busyLabel)}>Reject product</Button>
           </>
         }
       >

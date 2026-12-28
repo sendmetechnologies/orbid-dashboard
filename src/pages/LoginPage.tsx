@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Lock } from 'lucide-react';
 import { useApp } from '../state/store';
 import { Button, Field, TextInput, cx } from '../components/ui';
+import { OrbidOScreenLoader } from '../components/OrbidOLoader';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function LoginPage() {
-  const { signIn } = useApp();
+  const { signIn, busyLabel } = useApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -81,12 +82,13 @@ export function LoginPage() {
 
           {errors.form && <p className="form-error-box" role="alert">{errors.form}</p>}
 
-          <Button type="submit" variant="primary" className={cx('login-submit', busy && 'is-busy')} disabled={busy}>
+          <Button type="submit" variant="primary" className={cx('login-submit', busy && 'is-busy')} loading={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
             {!busy && <ArrowRight size={16} aria-hidden="true" />}
           </Button>
         </form>
       </section>
+      <OrbidOScreenLoader show={Boolean(busyLabel)} label={busyLabel ?? 'Signing in…'} showDelayMs={220} />
     </main>
   );
 }

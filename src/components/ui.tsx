@@ -9,6 +9,7 @@ import {
   type TextareaHTMLAttributes,
 } from 'react';
 import { Search, X } from 'lucide-react';
+import { OrbidOLoader } from './OrbidOLoader';
 
 export function cx(...parts: Array<string | false | null | undefined>): string {
   return parts.filter(Boolean).join(' ');
@@ -18,16 +19,19 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'md';
   icon?: ReactNode;
+  loading?: boolean;
 }
 
-export function Button({ variant = 'secondary', size = 'md', icon, children, className, ...rest }: ButtonProps) {
+export function Button({ variant = 'secondary', size = 'md', icon, loading = false, disabled, children, className, ...rest }: ButtonProps) {
   return (
     <button
       type={rest.type ?? 'button'}
-      className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', !children && 'btn-icon', className)}
+      className={cx('btn', `btn-${variant}`, size === 'sm' && 'btn-sm', !children && 'btn-icon', loading && 'is-loading', className)}
+      disabled={disabled || loading}
+      aria-busy={loading || undefined}
       {...rest}
     >
-      {icon}
+      {loading ? <OrbidOLoader size={15} className="orbid-o-inline" track={false} /> : icon}
       {children && <span>{children}</span>}
     </button>
   );

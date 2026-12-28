@@ -16,6 +16,7 @@ interface AppContextValue {
   backend: BackendAdapter;
   backendConnected: boolean;
   liveAuth: boolean;
+  busyLabel: string | null;
   attempt: <T>(label: string, expectation: ExpectationId, run: () => Promise<BackendResult<T>>) => Promise<BackendResult<T>>;
   toast: (message: string, tone?: Toast['tone']) => void;
   toasts: Toast[];
@@ -71,11 +72,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [roles, setRoles] = useState<RoleKey[]>([]);
   const [section, setSection] = useState<RouteKey>('login');
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const [busyLabel, setBusyLabel] = useState<string | null>(null);
+  const busyCount = useRef(0);
   const toastId = useRef(1);
   const signedInRef = useRef(signedIn);
   const rolesRef = useRef(roles);
   signedInRef.current = signedIn;
   rolesRef.current = roles;
+
+  const beginBusy = useCallback((label: string) => {
+    busyCount.current += 1;
+    setBusyLabel(label);
+  }, []);
+
+  const endBusy = useCallback(() => {
+    busyCount.current = Math.max(0, busyCount.current - 1);
+    if (busyCount.current === 0) setBusyLabel(null);
+  }, []);
 
   const role = useMemo(() => primaryRole(roles), [roles]);
   const allowedSections = useMemo(() => unionAllowedSections(roles), [roles]);
@@ -93,16 +106,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const attempt = useCallback(async <T,>(label: string, expectation: ExpectationId, run: () => Promise<BackendResult<T>>): Promise<BackendResult<T>> => {
-    const result = await run();
-    if (result.ok) {
-      toast(`${label} completed.`, 'success');
-    } else if (result.code === 'backend_not_connected') {
-      toast(`${label} is not connected yet — ${expectation} (see docs/BACKEND_EXPECTATIONS.md)`, 'warning');
-    } else {
-      toast(`${label} failed (${expectation}): ${result.message}`, 'danger');
+    beginBusy(`${label}…`);
+    try {
+      const result = await run();
+      if (result.ok) {
+        toast(`${label} completed.`, 'success');
+      } else if (result.code === 'backend_not_connected') {
+        toast(`${label} is not connected yet — ${expectation} (see docs/BACKEND_EXPECTATIONS.md)`, 'warning');
+      } else {
+        toast(`${label} failed (${expectation}): ${result.message}`, 'danger');
+      }
+      return result;
+    } finally {
+      endBusy();
     }
-    return result;
-  }, [toast]);
+  }, [beginBusy, endBusy, toast]);
 
   const navigate = useCallback((next: RouteKey) => {
     setSection(next);
@@ -113,24 +131,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshSlice = useCallback(async (slice: RefreshSlice) => {
-    const activeRoles = rolesRef.current;
-    if (slice === 'catalog') {
-      const catalog = await readCatalog(activeRoles);
-      if (catalog) setData((prev) => ({ ...prev, ...catalog }));
-    } else if (slice === 'lists') {
-      const lists = await readAdminLists(activeRoles);
-      if (lists) setData((prev) => ({ ...prev, ...lists }));
-    } else if (slice === 'settings') {
-      const settings = await readSettingsAndAccounts(activeRoles);
-      if (settings) setData((prev) => ({ ...prev, ...settings }));
-    } else if (slice === 'queues') {
-      const queues = await readAdminQueues(activeRoles);
-      if (queues) setData((prev) => ({ ...prev, ...queues }));
-    } else if (slice === 'm10') {
-      const bundles = await readM10Bundles(activeRoles);
-      if (bundles) setData((prev) => ({ ...prev, ...bundles }));
+    beginBusy('Refreshing data…');
+    try {
+      const activeRoles = rolesRef.current;
+      if (slice === 'catalog') {
+        const catalog = await readCatalog(activeRoles);
+        if (catalog) setData((prev) => ({ ...prev, ...catalog }));
+      } else if (slice === 'lists') {
+        const lists = await readAdminLists(activeRoles);
+        if (lists) setData((prev) => ({ ...prev, ...lists }));
+      } else if (slice === 'settings') {
+        const settings = await readSettingsAndAccounts(activeRoles);
+        if (settings) setData((prev) => ({ ...prev, ...settings }));
+      } else if (slice === 'queues') {
+        const queues = await readAdminQueues(activeRoles);
+        if (queues) setData((prev) => ({ ...prev, ...queues }));
+      } else if (slice === 'm10') {
+        const bundles = await readM10Bundles(activeRoles);
+        if (bundles) setData((prev) => ({ ...prev, ...bundles }));
+      }
+    } finally {
+      endBusy();
     }
-  }, []);
+  }, [beginBusy, endBusy]);
 
   const activeBackend = useMemo<BackendAdapter>(
     () => (liveAuth ? createLiveBackend(refreshSlice) : unavailableBackend),
@@ -159,11 +182,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: 'Auth is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.' };
     }
 
-    const result = await signInWithPassword(nextEmail, password);
-    if (!result.ok) return { ok: false, error: result.error };
-    applyLiveSession(result.session);
-    return { ok: true };
-  }, [applyLiveSession]);
+    beginBusy('Signing in…');
+    try {
+      const result = await signInWithPassword(nextEmail, password);
+      if (!result.ok) return { ok: false, error: result.error };
+      applyLiveSession(result.session);
+      return { ok: true };
+    } finally {
+      endBusy();
+    }
+  }, [applyLiveSession, beginBusy, endBusy]);
 
   const signOut = useCallback(async () => {
     await signOutRemote();
@@ -253,6 +281,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     backend: activeBackend,
     backendConnected: liveAuth,
     liveAuth,
+    busyLabel,
     attempt,
     toast,
     toasts,
@@ -267,7 +296,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     navigate,
     signIn,
     signOut,
-  }), [data, activeBackend, liveAuth, attempt, toast, toasts, dismissToast, signedIn, email, role, roles, allowedSections, displayName, section, navigate, signIn, signOut]);
+  }), [data, activeBackend, liveAuth, busyLabel, attempt, toast, toasts, dismissToast, signedIn, email, role, roles, allowedSections, displayName, section, navigate, signIn, signOut]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

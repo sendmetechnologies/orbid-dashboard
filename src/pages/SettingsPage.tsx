@@ -67,7 +67,7 @@ export function HomepageContentPage() {
 }
 
 export function SiteInfoPage() {
-  const { attempt, backend, toast } = useApp();
+  const { attempt, backend, toast, busyLabel } = useApp();
   const [siteForm, setSiteForm] = useState({ siteName: '', supportEmail: '', supportPhone: '' });
 
   const saveSite = (e: React.FormEvent) => {
@@ -91,7 +91,7 @@ export function SiteInfoPage() {
               <Field label="Support email" htmlFor="site-email"><TextInput id="site-email" type="email" value={siteForm.supportEmail} onChange={(e) => setSiteForm({ ...siteForm, supportEmail: e.target.value })} /></Field>
               <Field label="Support phone" htmlFor="site-phone"><TextInput id="site-phone" value={siteForm.supportPhone} onChange={(e) => setSiteForm({ ...siteForm, supportPhone: e.target.value })} /></Field>
             </FormRow>
-            <Button type="submit" variant="primary" icon={<Save size={15} />}>Save site information</Button>
+            <Button type="submit" variant="primary" icon={<Save size={15} />} loading={Boolean(busyLabel)}>Save site information</Button>
           </form>
         </Panel>
         <Panel title="Public contact display" subtitle="How support details appear to customers">
@@ -110,7 +110,7 @@ export function SiteInfoPage() {
 }
 
 export function FaqsPage() {
-  const { data, attempt, backend, toast } = useApp();
+  const { data, attempt, backend, toast, busyLabel } = useApp();
   const [faqForm, setFaqForm] = useState({ question: '', answer: '', category: 'Buying' });
 
   const addFaq = (e: React.FormEvent) => {
@@ -161,7 +161,7 @@ export function FaqsPage() {
             </Field>
             <Field label="Question" htmlFor="faq-q"><TextInput id="faq-q" value={faqForm.question} onChange={(e) => setFaqForm({ ...faqForm, question: e.target.value })} placeholder="e.g. How do I track my delivery?" /></Field>
             <Field label="Answer" htmlFor="faq-a"><TextArea id="faq-a" rows={4} value={faqForm.answer} onChange={(e) => setFaqForm({ ...faqForm, answer: e.target.value })} placeholder="Clear, actionable answer" /></Field>
-            <Button type="submit" variant="primary" icon={<Plus size={15} />}>Add FAQ</Button>
+            <Button type="submit" variant="primary" icon={<Plus size={15} />} loading={Boolean(busyLabel)}>Add FAQ</Button>
           </form>
         </Panel>
       </section>
@@ -170,7 +170,7 @@ export function FaqsPage() {
 }
 
 export function PoliciesPage() {
-  const { attempt, backend } = useApp();
+  const { attempt, backend, busyLabel } = useApp();
   const [terms, setTerms] = useState('');
   const [privacy, setPrivacy] = useState('');
 
@@ -190,7 +190,7 @@ export function PoliciesPage() {
         <Panel title="Privacy policy" subtitle="Displayed to customers">
           <TextArea rows={12} value={privacy} onChange={(e) => setPrivacy(e.target.value)} aria-label="Privacy policy" />
           <div className="row-actions row-actions-start policy-actions">
-            <Button variant="primary" icon={<Save size={15} />} onClick={savePolicies}>Save policies & terms</Button>
+            <Button variant="primary" icon={<Save size={15} />} onClick={savePolicies} loading={Boolean(busyLabel)}>Save policies & terms</Button>
             <Badge tone="neutral">Pending BE-168</Badge>
           </div>
         </Panel>
@@ -200,7 +200,7 @@ export function PoliciesPage() {
 }
 
 export function AdminAccountsPage() {
-  const { data, attempt, backend, toast } = useApp();
+  const { data, attempt, backend, toast, busyLabel } = useApp();
   const [adminOpen, setAdminOpen] = useState(false);
   const [adminForm, setAdminForm] = useState({ name: '', email: '', role: 'product_admin' as AdminAccount['role'] });
   const [disableTarget, setDisableTarget] = useState<AdminAccount | null>(null);
@@ -304,7 +304,7 @@ export function AdminAccountsPage() {
         title="Add admin account"
         subtitle="Invitation-only access · persists through BE-171"
         onClose={() => setAdminOpen(false)}
-        footer={<><Button variant="ghost" onClick={() => setAdminOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="admin-form">Add admin</Button></>}
+        footer={<><Button variant="ghost" onClick={() => setAdminOpen(false)}>Cancel</Button><Button variant="primary" type="submit" form="admin-form" loading={Boolean(busyLabel)}>Add admin</Button></>}
       >
         <form id="admin-form" onSubmit={addAdmin} className="form-grid">
           <Field label="Full name" htmlFor="adm-name"><TextInput id="adm-name" value={adminForm.name} onChange={(e) => setAdminForm({ ...adminForm, name: e.target.value })} placeholder="e.g. Tolu Adebayo" /></Field>
@@ -367,7 +367,7 @@ export function PermissionsPage() {
 }
 
 export function PaymentSettingsPage() {
-  const { data, attempt, backend, toast } = useApp();
+  const { data, attempt, backend, toast, busyLabel } = useApp();
   const [paymentForm, setPaymentForm] = useState({
     deliveryFee: '',
     minWithdrawal: '',
@@ -413,7 +413,7 @@ export function PaymentSettingsPage() {
                 </Select>
               </Field>
             </FormRow>
-            <Button type="submit" variant="primary" icon={<Save size={15} />}>Save payment & delivery settings</Button>
+            <Button type="submit" variant="primary" icon={<Save size={15} />} loading={Boolean(busyLabel)}>Save payment & delivery settings</Button>
           </form>
         </Panel>
         <Panel title="Finance engine & delivery defaults" subtitle={finSet ? `Engine v${finSet.engineVersion} (live)` : 'Read-only summary of saved defaults'}>
