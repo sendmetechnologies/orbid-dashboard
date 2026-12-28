@@ -90,6 +90,24 @@ function failLive<T>(expectation: ExpectationId, message: string): BackendResult
   };
 }
 
+async function unwrapFunctionError(error: unknown, fallback: string): Promise<string> {
+  if (error && typeof error === 'object') {
+    const ctx = (error as { context?: { json?: () => Promise<unknown> } }).context;
+    if (ctx && typeof ctx.json === 'function') {
+      try {
+        const parsed = (await ctx.json()) as { error?: string; message?: string } | null;
+        if (parsed?.error) return String(parsed.error);
+        if (parsed?.message) return String(parsed.message);
+      } catch {
+        /* ignore non-JSON error body */
+      }
+    }
+    const msg = (error as { message?: string }).message;
+    if (msg) return msg;
+  }
+  return fallback;
+}
+
 function slugify(name: string): string {
   const base = name
     .toLowerCase()
@@ -326,7 +344,7 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
               is_chinese: input.isChinese,
             },
           });
-          if (error) return failLive('BE-042', error.message);
+          if (error) return failLive('BE-042', await unwrapFunctionError(error, 'Registration failed.'));
           const payload = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
           if (payload.success === false) return failLive('BE-042', String(payload.error || 'Registration failed.'));
           await refresh('queues');
@@ -1105,7 +1123,7 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
               role: input.role,
             },
           });
-          if (error) return failLive('BE-171', error.message);
+          if (error) return failLive('BE-171', await unwrapFunctionError(error, 'Failed to provision admin account.'));
           const payload = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
           if (payload.success === false) {
             return failLive('BE-171', String(payload.error || 'Failed to provision admin account.'));
@@ -1140,7 +1158,7 @@ export function createLiveBackend(onRefresh?: RefreshHandler): BackendAdapter {
               status,
             },
           });
-          if (error) return failLive('BE-173', error.message);
+          if (error) return failLive('BE-173', await unwrapFunctionError(error, 'Failed to update admin status.'));
           const payload = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
           if (payload.success === false) {
             return failLive('BE-173', String(payload.error || 'Failed to update admin status.'));
