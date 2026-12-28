@@ -282,7 +282,11 @@ export function AdminAccountsPage() {
                     <td><Badge tone={admin.status === 'active' ? 'success' : 'danger'} dot>{admin.status}</Badge></td>
                     <td className="align-right">
                       <div className="row-actions">
-                        <Button variant="ghost" size="sm" onClick={() => resendInvite(admin)}>Resend invite</Button>
+                        {admin.inviteAccepted ? (
+                          <Badge tone="success">Invite accepted</Badge>
+                        ) : (
+                          <Button variant="ghost" size="sm" onClick={() => resendInvite(admin)} loading={Boolean(busyLabel)}>Resend invite</Button>
+                        )}
                         <Button variant="ghost" size="sm" onClick={() => setDisableTarget(admin)}>{admin.status === 'active' ? 'Disable' : 'Enable'}</Button>
                       </div>
                     </td>
