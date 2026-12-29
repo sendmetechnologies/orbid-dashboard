@@ -256,3 +256,5 @@ Deferred M3 adapters (need definer admin RPCs/profile joins or are empty/403): v
 - Stripped UTF-8 BOM from `.env.local` (discovered when `vite` `loadEnv` skipped `VITE_SUPABASE_URL`) so `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` load cleanly in both `dev` and `build`.
 - Ran live Playwright browser matrix against `http://127.0.0.1:5176` connected to cloud `ldhhvbufltmstqxcsxpd`: unauthenticated redirect to `#/login` (no registration link), non-admin rejection (`This account does not have admin access.`), all 8 single roles (`super_admin` 55, `product_admin` 3, `vendor_admin` 4, `order_admin` 5, `finance_admin` 12, `support_admin` 8, `logistics_admin` 5, `chinese_manager` 3) + multi-role (`vendor_admin+chinese_manager` 7) with 403 `DeniedState` on out-of-scope routes, `0` `pageerror`s, `0` 401/403 console errors on allowed pages; cleaned up all 10 temporary users.
 - `npm run typecheck` & `npm run build` exit 0; committed locally on `master` (`sendmetechnologies`). Report: `docs/M11_REVIEW.md`.
+
+2026-12-29 · Admin invitation browser and database checks passed locally. Deployment pending. See R6_REVIEW.md.

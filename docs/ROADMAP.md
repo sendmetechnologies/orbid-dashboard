@@ -329,3 +329,5 @@ Evidence/gap legend: **exists** = backend/UI object identified in Orbid checkout
 ## Reconciliation rule
 
 Every ID must end as one of: verified with evidence, explicitly deferred with a reason, or awaiting a named decision. Later additions get new IDs (R93+) and are never renumbered against accepted work.
+
+- [ ] Verify R6 migration against live schema and test actual email callbacks before release. See R6_REVIEW.md.

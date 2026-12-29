@@ -64,3 +64,6 @@ The builder cannot approve its own work. The reviewer gives correction instructi
 - Orbid's existing admin UI covers categories, capability/KYC approvals, auctions/splits, referrals/coins config, search discovery, analytics, homepage, and monetization. Many checklist items require new admin RPCs/RLS or forward migrations.
 - `orbid_support_requests` exists (migration `202612210004`) but is currently service-role-readable only — no admin read path.
 - The dashboard must be login-only (no registration flow). Admin accounts and scoped permissions are a new foundation, not present in Orbid.
+
+## Admin invite checkpoint · 2026-12-29
+Local changes tested, awaiting independent review. See docs/R6_REVIEW.md for migration ordering, coverage and live verification limits.

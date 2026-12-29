@@ -24,16 +24,14 @@ const ADMIN_ROLES: RoleKey[] = [
   'chinese_manager',
 ];
 
-export function detectInviteOrRecoveryHash(): boolean {
-  const combined = `${INITIAL_URL_HASH}&${window.location.hash || ''}`;
-  return /(?:^|[#&?])type=(?:invite|recovery)(?:&|$)/.test(combined);
+export function hasAuthCallbackParams(): boolean {
+  return [INITIAL_URL_HASH, INITIAL_URL_SEARCH, window.location.hash, window.location.search]
+    .some(part => /(?:^|[#&?])(?:access_token=|refresh_token=|code=|type=(?:invite|recovery|magiclink)(?:&|$))/.test(part));
 }
 
-export function hasAuthCallbackParams(): boolean {
-  const hash = window.location.hash || '';
-  const search = window.location.search || '';
-  const combined = `${INITIAL_URL_HASH}&${INITIAL_URL_SEARCH}&${hash}&${search}`;
-  return /(?:^|[#&?])(?:access_token|refresh_token|code|type=(?:invite|recovery|magiclink))=/.test(combined);
+async function entry(action: 'restore' | 'login' | 'setup' | 'link') {
+  const { data, error } = await supabase!.rpc('admin_invite_entry', { p_action: action });
+  return error ? null : data;
 }
 
 function normalizeRoles(raw: unknown, isSuperAdmin: boolean): RoleKey[] {
@@ -48,7 +46,7 @@ function normalizeRoles(raw: unknown, isSuperAdmin: boolean): RoleKey[] {
   return [...roles];
 }
 
-export async function fetchAdminSession(userId: string, email: string, needsPassword = false): Promise<AuthResult> {
+async function fetchAdminSession(userId: string, email: string, action: 'restore' | 'login' | 'link'): Promise<AuthResult> {
   if (!supabase) return { ok: false, error: 'Auth is not configured for this environment.' };
   const { data, error } = await supabase.rpc('get_my_admin_roles');
   if (error) {
@@ -61,6 +59,12 @@ export async function fetchAdminSession(userId: string, email: string, needsPass
     await supabase.auth.signOut();
     return { ok: false, error: 'This account does not have admin access.' };
   }
+  const state = await entry(action);
+  if (state !== 'ready' && state !== 'setup') {
+    if (state === 'login') await supabase.auth.signOut({ scope: 'local' });
+    return { ok: false, error: state === 'login' ? 'Sign in with your password.' : 'Could not verify password setup. Please try again.' };
+  }
+  const needsPassword = state === 'setup';
   return { ok: true, session: { userId, email, roles, isSuperAdmin, needsPassword } };
 }
 
@@ -70,8 +74,7 @@ export async function signInWithPassword(email: string, password: string): Promi
   if (error || !data.user) {
     return { ok: false, error: error?.message ?? 'Sign in failed.' };
   }
-  const needsPassword = Boolean(data.user.user_metadata?.invited_needs_password);
-  return fetchAdminSession(data.user.id, data.user.email ?? email, needsPassword);
+  return fetchAdminSession(data.user.id, data.user.email ?? email, 'login');
 }
 
 export async function signOutRemote(): Promise<void> {
@@ -80,12 +83,11 @@ export async function signOutRemote(): Promise<void> {
 
 export async function restoreSession(): Promise<AdminSession | null> {
   if (!supabase) return null;
-  const hashNeedsPassword = detectInviteOrRecoveryHash();
+  const action = hasAuthCallbackParams() ? 'link' : 'restore';
   const { data } = await supabase.auth.getSession();
   const user = data.session?.user;
   if (!user) return null;
-  const needsPassword = hashNeedsPassword || Boolean(user.user_metadata?.invited_needs_password);
-  const result = await fetchAdminSession(user.id, user.email ?? '', needsPassword);
+  const result = await fetchAdminSession(user.id, user.email ?? '', action);
   return result.ok ? result.session : null;
 }
 
@@ -96,5 +98,9 @@ export async function completeInvitePassword(password: string): Promise<{ ok: tr
     data: { invited_needs_password: false },
   });
   if (error) return { ok: false, error: error.message };
+  if (await entry('setup') !== 'ready') {
+    await supabase.auth.signOut({ scope: 'local' });
+    return { ok: false, error: 'Password saved. Please sign in again.' };
+  }
   return { ok: true };
 }

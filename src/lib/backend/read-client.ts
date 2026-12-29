@@ -657,11 +657,8 @@ export function mapAdminAccounts(rows: OrbidRow[] | null): AdminAccount[] {
       const lastSignIn = str(r.last_sign_in_at);
       const createdAt = str(r.created_at);
       const invitedAt = str(r.invited_at);
-      const wasInvited = Boolean(r.was_invited) || Boolean(invitedAt);
-      const inviteAccepted =
-        r.invite_accepted !== undefined
-          ? Boolean(r.invite_accepted)
-          : Boolean(r.email_confirmed_at || r.last_sign_in_at);
+      const wasInvited = r.was_invited === true;
+      const inviteAccepted = wasInvited && r.invite_accepted === true;
       return {
         id: str(r.user_id),
         assignmentKey: `${str(r.user_id)}:${role}`,

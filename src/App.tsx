@@ -85,13 +85,13 @@ function SectionView({ section }: { section: SectionKey }) {
 }
 
 function Root() {
-  const { signedIn, section, allowedSections } = useApp();
+  const { signedIn, needsPassword, section, allowedSections } = useApp();
 
   if (!signedIn || section === 'login') {
     return <LoginPage />;
   }
 
-  if (section === 'set-password') {
+  if (needsPassword || section === 'set-password') {
     return <SetPasswordPage />;
   }
 

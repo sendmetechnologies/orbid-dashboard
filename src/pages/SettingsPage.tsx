@@ -287,9 +287,9 @@ export function AdminAccountsPage() {
                     <td>
                       <strong>{admin.name}</strong>
                       <span className="muted block mono">{admin.id}</span>
-                      {admin.wasInvited && (
+                      {admin.wasInvited && !admin.inviteAccepted && (
                         <span className="muted block">
-                          {admin.inviteAccepted ? 'Invite accepted' : 'Invite pending'}
+                          Invite pending
                         </span>
                       )}
                     </td>
@@ -306,7 +306,7 @@ export function AdminAccountsPage() {
                     <td className="align-right">
                       <div className="row-actions">
                         <Button variant="ghost" size="sm" onClick={() => openGrantRole(admin)}>Add role</Button>
-                        {admin.inviteAccepted ? (
+                        {!admin.wasInvited ? null : admin.inviteAccepted ? (
                           <Badge tone="success">Invite accepted</Badge>
                         ) : (
                           <Button variant="ghost" size="sm" onClick={() => resendInvite(admin)} loading={Boolean(busyLabel)}>Resend invite</Button>

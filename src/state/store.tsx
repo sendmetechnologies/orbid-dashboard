@@ -4,7 +4,7 @@ import { readAdminLists, readAdminQueues, readCatalog, readM10Bundles, readSetti
 import type { BackendResult, ExpectationId } from '../lib/backend/contracts';
 import { emptySnapshot } from '../lib/snapshot';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
-import { completeInvitePassword, detectInviteOrRecoveryHash, fetchAdminSession, hasAuthCallbackParams, restoreSession, signInWithPassword, signOutRemote, type AdminSession } from '../lib/auth';
+import { completeInvitePassword, hasAuthCallbackParams, restoreSession, signInWithPassword, signOutRemote, type AdminSession } from '../lib/auth';
 import { ROLE_META, ROLE_ORDER, SECTION_META, type BackendSnapshot, type RoleKey, type SectionKey } from '../lib/types';
 
 type Toast = { id: number; message: string; tone: 'info' | 'success' | 'warning' | 'danger' };
@@ -191,6 +191,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       const res = await completeInvitePassword(password);
       if (!res.ok) return res;
+      needsPasswordRef.current = false;
       setNeedsPassword(false);
       toast('Password created. Welcome to the Orbid Admin Dashboard.', 'success');
       navigate(firstAllowed(rolesRef.current));
@@ -275,34 +276,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (session) applyLiveSession(session);
     }).catch(() => { /* no live session */ });
 
-    const sub = supabase?.auth.onAuthStateChange((event, authSession) => {
-      if (cancelled || !authSession?.user) return;
-      if (
-        event === 'PASSWORD_RECOVERY'
-        || event === 'SIGNED_IN'
-        || event === 'INITIAL_SESSION'
-      ) {
-        const needsPwd =
-          event === 'PASSWORD_RECOVERY'
-          || detectInviteOrRecoveryHash()
-          || Boolean(authSession.user.user_metadata?.invited_needs_password);
-        if (!signedInRef.current || needsPwd) {
-          void fetchAdminSession(authSession.user.id, authSession.user.email ?? '', needsPwd).then((res) => {
-            if (!cancelled && res.ok) applyLiveSession(res.session);
-          });
-        }
-      }
+    // getSession waits for URL processing. A second SIGNED_IN handler can race setup.
+    const sub = supabase?.auth.onAuthStateChange((event) => {
+      if (cancelled || event !== 'SIGNED_OUT') return;
+      setSignedIn(false);
+      setLiveAuth(false);
+      setNeedsPassword(false);
+      setRoles([]);
+      setEmail('');
+      setData(emptySnapshot());
+      navigate('login');
     });
 
     return () => {
       cancelled = true;
       sub?.data?.subscription?.unsubscribe();
     };
-  }, [applyLiveSession]);
+  }, [applyLiveSession, navigate]);
 
   // Role-scoped live read wiring: each admin only fetches slices allowed by their active roles.
   useEffect(() => {
-    if (!signedIn || !liveAuth || roles.length === 0) return;
+    if (needsPassword || !signedIn || !liveAuth || roles.length === 0) return;
     let cancelled = false;
     const loadAll = async () => {
       const [catalog, lists, summary, settings, queues, bundles] = await Promise.all([
@@ -326,7 +320,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     void loadAll();
     return () => { cancelled = true; };
-  }, [signedIn, liveAuth, roles]);
+  }, [signedIn, liveAuth, roles, needsPassword]);
 
   const displayName = useMemo(() => {
     if (email) return email.split('@')[0] || email;
