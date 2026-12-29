@@ -23,6 +23,7 @@ interface AppContextValue {
   dismissToast: (id: number) => void;
   signedIn: boolean;
   needsPassword: boolean;
+  authMessage: string;
   email: string;
   role: RoleKey;
   roles: RoleKey[];
@@ -71,6 +72,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<BackendSnapshot>(() => emptySnapshot());
   const [liveAuth, setLiveAuth] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [authMessage, setAuthMessage] = useState('');
   const [needsPassword, setNeedsPassword] = useState(false);
   const [email, setEmail] = useState('');
   const [roles, setRoles] = useState<RoleKey[]>([]);
@@ -202,6 +204,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [beginBusy, endBusy, navigate, toast]);
 
   const signIn = useCallback(async (rawEmail: string, password: string): Promise<SignInResult> => {
+    setAuthMessage('');
     const nextEmail = rawEmail.trim().toLowerCase();
 
     if (!isSupabaseConfigured) {
@@ -274,7 +277,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
     restoreSession().then((session) => {
       if (cancelled) return;
       if (session) applyLiveSession(session);
-    }).catch(() => { /* no live session */ });
+    }).catch((error) => {
+      if (!cancelled) setAuthMessage(error instanceof Error ? error.message : 'Could not verify your invitation.');
+    });
 
     // getSession waits for URL processing. A second SIGNED_IN handler can race setup.
     const sub = supabase?.auth.onAuthStateChange((event) => {
@@ -339,6 +344,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     dismissToast,
     signedIn,
     needsPassword,
+    authMessage,
     email,
     role,
     roles,
@@ -349,7 +355,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     signIn,
     completePasswordSetup,
     signOut,
-  }), [data, activeBackend, liveAuth, busyLabel, attempt, toast, toasts, dismissToast, signedIn, needsPassword, email, role, roles, allowedSections, displayName, section, navigate, signIn, completePasswordSetup, signOut]);
+  }), [data, activeBackend, liveAuth, busyLabel, attempt, toast, toasts, dismissToast, signedIn, needsPassword, authMessage, email, role, roles, allowedSections, displayName, section, navigate, signIn, completePasswordSetup, signOut]);
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }

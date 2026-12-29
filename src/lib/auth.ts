@@ -26,7 +26,7 @@ const ADMIN_ROLES: RoleKey[] = [
 
 export function hasAuthCallbackParams(): boolean {
   return [INITIAL_URL_HASH, INITIAL_URL_SEARCH, window.location.hash, window.location.search]
-    .some(part => /(?:^|[#&?])(?:access_token=|refresh_token=|code=|type=(?:invite|recovery|magiclink)(?:&|$))/.test(part));
+    .some(part => /(?:^|[#&?])(?:error=|error_code=|access_token=|refresh_token=|code=|type=(?:invite|recovery|magiclink)(?:&|$))/.test(part));
 }
 
 async function entry(action: 'restore' | 'login' | 'setup' | 'link') {
@@ -46,7 +46,7 @@ function normalizeRoles(raw: unknown, isSuperAdmin: boolean): RoleKey[] {
   return [...roles];
 }
 
-async function fetchAdminSession(userId: string, email: string, action: 'restore' | 'login' | 'link'): Promise<AuthResult> {
+async function fetchAdminSession(userId: string, email: string, action: 'restore' | 'login' | 'link', requireSetup = false): Promise<AuthResult> {
   if (!supabase) return { ok: false, error: 'Auth is not configured for this environment.' };
   const { data, error } = await supabase.rpc('get_my_admin_roles');
   if (error) {
@@ -59,7 +59,8 @@ async function fetchAdminSession(userId: string, email: string, action: 'restore
     await supabase.auth.signOut();
     return { ok: false, error: 'This account does not have admin access.' };
   }
-  const state = await entry(action);
+  // This only restricts navigation. Dashboard access still requires server approval.
+  const state = requireSetup ? 'setup' : await entry(action);
   if (state !== 'ready' && state !== 'setup') {
     if (state === 'login') await supabase.auth.signOut({ scope: 'local' });
     return { ok: false, error: state === 'login' ? 'Sign in with your password.' : 'Could not verify password setup. Please try again.' };
@@ -81,14 +82,33 @@ export async function signOutRemote(): Promise<void> {
   if (supabase) await supabase.auth.signOut();
 }
 
+const setupKey = 'orbid.pending-admin-setup';
+const invalidLink = 'This invitation link expired or could not be verified. Ask your super admin to resend it and open the newest email.';
+
 export async function restoreSession(): Promise<AdminSession | null> {
   if (!supabase) return null;
-  const action = hasAuthCallbackParams() ? 'link' : 'restore';
-  const { data } = await supabase.auth.getSession();
-  const user = data.session?.user;
-  if (!user) return null;
-  const result = await fetchAdminSession(user.id, user.email ?? '', action);
-  return result.ok ? result.session : null;
+  const hash = new URLSearchParams(INITIAL_URL_HASH.slice(1));
+  const query = new URLSearchParams(INITIAL_URL_SEARCH);
+  const callback = hasAuthCallbackParams();
+  const { data, error } = await supabase.auth.getSession();
+  const session = data.session;
+  const accessToken = hash.get('access_token');
+  if (callback && (error || !session || [hash, query].some(p => p.has('error') || p.has('error_code'))
+    || (accessToken ? accessToken !== session.access_token : !query.has('code')))) {
+    throw new Error(invalidLink);
+  }
+  if (!session) return null;
+  const { user } = session;
+  const type = hash.get('type') ?? query.get('type');
+  const requireSetup = callback
+    ? type === 'invite' || (type === 'recovery' && user.user_metadata?.invited_needs_password !== false)
+      || (type !== 'magiclink' && user.user_metadata?.invited_needs_password === true)
+    : sessionStorage.getItem(setupKey) === user.id;
+  const result = await fetchAdminSession(user.id, user.email ?? '', callback ? 'link' : 'restore', requireSetup);
+  if (!result.ok) throw new Error(result.error);
+  if (result.session.needsPassword) sessionStorage.setItem(setupKey, user.id);
+  else sessionStorage.removeItem(setupKey);
+  return result.session;
 }
 
 export async function completeInvitePassword(password: string): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -98,6 +118,7 @@ export async function completeInvitePassword(password: string): Promise<{ ok: tr
     data: { invited_needs_password: false },
   });
   if (error) return { ok: false, error: error.message };
+  sessionStorage.removeItem(setupKey);
   if (await entry('setup') !== 'ready') {
     await supabase.auth.signOut({ scope: 'local' });
     return { ok: false, error: 'Password saved. Please sign in again.' };

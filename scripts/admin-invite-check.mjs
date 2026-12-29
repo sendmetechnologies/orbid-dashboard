@@ -82,6 +82,7 @@ try {
     aud: 'authenticated',
     role: 'authenticated',
   };
+  // Reproduce a valid invitation even when the entry RPC reports login.
   const token =
     'eyJhbGciOiJIUzI1NiJ9.' +
     Buffer.from(
@@ -133,8 +134,13 @@ try {
       '&refresh_token=fixture&expires_in=3600&token_type=bearer&type=invite';
   const setup = () => page.locator('#setup-password').waitFor();
   try {
+    await page.goto(home + '#error=access_denied&error_code=otp_expired');
+    await page.getByRole('alert').filter({hasText:'expired'}).waitFor();
+    await page.goto('about:blank');
+    await db.exec("update auth.users set encrypted_password='preexisting-value' where id=auth.uid()");
     await page.goto(link);
     await setup();
+    console.log('PASS valid invite takes priority over login response');
     await page.evaluate(() => (location.hash = '/overview'));
     await page.waitForURL('**/#/set-password');
     await page.reload();
@@ -177,6 +183,12 @@ try {
       "insert into orbid_admin_audit values(auth.uid(),'promote_admin','super_admin')",
     );
     assert.equal(await accepted(), false);
+    await page.goto('about:blank');
+    user.user_metadata.invited_needs_password = true;
+    await page.goto(link.replace('type=invite', 'type=recovery'));
+    await setup();
+    console.log('PASS resent setup link');
+    user.user_metadata.invited_needs_password = false;
     await page.goto('about:blank');
     await page.goto(link.replace('type=invite', 'type=magiclink'));
     await page.waitForURL('**/#/login');

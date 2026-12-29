@@ -7,7 +7,7 @@ import { OrbidOScreenLoader } from '../components/OrbidOLoader';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export function LoginPage() {
-  const { signIn, busyLabel } = useApp();
+  const { signIn, busyLabel, authMessage } = useApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -80,7 +80,7 @@ export function LoginPage() {
             {errors.password && <em className="field-error" id="login-password-error">{errors.password}</em>}
           </Field>
 
-          {errors.form && <p className="form-error-box" role="alert">{errors.form}</p>}
+          {(errors.form || authMessage) && <p className="form-error-box" role="alert">{errors.form || authMessage}</p>}
 
           <Button type="submit" variant="primary" className={cx('login-submit', busy && 'is-busy')} loading={busy}>
             {busy ? 'Signing in…' : 'Sign in'}
